@@ -1115,3 +1115,10 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .proc-acoes .icb-q.off { opacity: .35; cursor: not-allowed; }
 .av-ult { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font-size: 13px; }
 .ag-ex{color:var(--late)}
+/* painel: devolvidas com ajustes e concluídas */
+.dvc { border: 1px solid var(--late); padding: 12px 14px; margin-bottom: 14px; }
+.dvc-h { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.dvc-l { list-style: none; margin: 10px 0 0; padding: 0; }
+.dvc-l li { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.dvc-t { text-align: left; }
+.dvc-a { display: flex; gap: 6px; flex-wrap: wrap; }
