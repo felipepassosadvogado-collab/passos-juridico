@@ -85,7 +85,18 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
     <div className="modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
       <div className="modal largo tj" role="dialog" aria-modal="true" aria-label={"Tarefa: " + t.descricao}>
         <div className="tj-barra">
-          {movo && t.status !== "revisao" && <button className={done ? "btn" : "btn primary"} onClick={() => acoes.status(t, done ? "aberto" : "feito")}>{done ? "↺ Reabrir" : "✓ Concluir"}</button>}
+          {movo && t.status !== "revisao" && (() => {
+            // devolvida com ajustes e quem clica não é o responsável: a tarefa está com ele para corrigir — concluir pede confirmação
+            const comOutro = t.status === "ajustes" && !souResp;
+            // reabrir uma tarefa que foi concluída logo depois de devolvida: volta para "ajustes" (com o responsável), não para o começo
+            const voltaAjustes = !!t.devolvido_em && (!t.enviado_em || t.devolvido_em >= t.enviado_em);
+            return <button className={done || comOutro ? "btn" : "btn primary"} title={done ? (voltaAjustes ? "Reabrir: volta para " + nome(t.responsavel).split(" ")[0] + " fazer os ajustes pedidos" : "Reabrir a tarefa") : comOutro ? "A tarefa está com " + nome(t.responsavel).split(" ")[0] + " para os ajustes; concluir encerra sem eles" : "Concluir a tarefa"}
+              onClick={() => {
+                if (done) { acoes.status(t, voltaAjustes ? "ajustes" : "aberto"); return; }
+                if (comOutro && !confirmar("cc" + t.id, aviso, "A tarefa está com " + nome(t.responsavel).split(" ")[0] + " para fazer os ajustes que você pediu. Concluir agora encerra a tarefa sem os ajustes. Clique de novo em “Concluir” para confirmar.")) return;
+                acoes.status(t, "feito");
+              }}>{done ? "↺ Reabrir" : "✓ Concluir"}</button>;
+          })()}
           {movo && t.status === "aberto" && <button className="btn" onClick={() => acoes.status(t, "andamento")}>Iniciar</button>}
           {movo && !done && t.status !== "revisao" && <button className="btn" onClick={() => alterna("enviar")}>{form === "enviar" ? "Cancelar envio" : "Enviar p/ correção"}</button>}
           {souRev && <button className="btn primary" onClick={() => alterna("aprovar")}>{form === "aprovar" ? "Cancelar" : "Aprovar"}</button>}

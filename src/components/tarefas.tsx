@@ -99,7 +99,7 @@ export function useAcoesTarefa() {
     return out;
   };
   return {
-    status: (t: Tarefa, st: Tarefa["status"]) => gravar(t, { status: st }, st === "feito" ? "Tarefa concluída." : st === "andamento" ? "Tarefa em andamento." : "Tarefa reaberta."),
+    status: (t: Tarefa, st: Tarefa["status"]) => gravar(t, st === "ajustes" ? { status: st, feito_em: null, feito_por: null } : { status: st }, st === "feito" ? "Tarefa concluída." : st === "andamento" ? "Tarefa em andamento." : st === "ajustes" ? "Tarefa reaberta: voltou para " + nome(t.responsavel) + " fazer os ajustes." : "Tarefa reaberta."),
     atribuir: (t: Tarefa, resp: string) => gravar(t, { responsavel: resp }, "Tarefa atribuída a " + nome(resp) + "."),
     flag: (t: Tarefa, campo: "importante" | "urgente") => gravar(t, { [campo]: !t[campo] }),
     editar: (t: Tarefa, campos: Partial<Tarefa>) => gravar(t, campos, "Tarefa atualizada."),
