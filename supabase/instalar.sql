@@ -1310,3 +1310,8 @@ alter table public.procuracoes_lidas enable row level security;
 drop policy if exists titular_procuracoes on public.procuracoes_lidas;
 create policy titular_procuracoes on public.procuracoes_lidas for all to authenticated
   using (public.eh_titular()) with check (public.eh_titular());
+
+-- 0032_criador_exclui_aviso.sql
+drop policy if exists criador_exclui_aviso on public.avisos_cliente;
+create policy criador_exclui_aviso on public.avisos_cliente for delete to authenticated
+  using (public.membro_ativo() and criado_por = auth.uid());

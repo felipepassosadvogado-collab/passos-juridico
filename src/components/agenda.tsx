@@ -10,6 +10,7 @@ import { ATOS_AGENDA, MODALIDADES, TIPOS_AUDIENCIA, ehAgenda, ehAudiencia, tipoA
 import type { Analise, Aviso, Modalidade, Publicacao } from "@/lib/tipos";
 import { PillConfirmacao, useCriarAviso } from "./avisos";
 import { useJanelas } from "./janelas";
+import { useConfirmar } from "./ui";
 
 const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const resumoAto = (a: Pick<Aviso, "tipo_evento" | "modalidade" | "hora" | "data_evento">) =>
@@ -84,7 +85,17 @@ export function useRealizado() {
 
 /** uma linha de audiência/coleta: data, situação, aviso ao cliente e o botão de realizado */
 function LinhaAto({ a, comCliente, onEditar }: { a: Aviso; comCliente?: boolean; onEditar?: () => void }) {
-  const { processos, nome, aviso } = useDados(); const j = useJanelas(); const realizado = useRealizado();
+  const { processos, nome, aviso, sb, remover, registrar, eu, titular } = useDados(); const j = useJanelas(); const realizado = useRealizado(); const confirmar = useConfirmar();
+  // excluir (agendamento feito em duplicidade, por exemplo): titular ou quem criou; pede um segundo clique
+  const podeExcluir = titular || a.criado_por === eu.id;
+  const excluir = async () => {
+    if (!confirmar("ex" + a.id, aviso, "Clique de novo em “Excluir” para apagar este agendamento" + (a.status === "avisado" ? " (a mensagem já enviada ao cliente não é desfeita)." : "."))) return;
+    const { error, count } = await sb.from("avisos_cliente").delete({ count: "exact" }).eq("id", a.id);
+    if (error || !count) { aviso(error ? msgErro(error) : "Não consegui excluir: só o titular ou quem criou o agendamento pode excluir (rode a etapa 0032 no Supabase)."); return; }
+    remover("avisos", a.id);
+    registrar({ processo_numero: a.processo_numero, publicacao_id: a.publicacao_id ?? null, tipo: "aviso_excluido", dados: { texto: (a.tipo_evento || "Ato") + (a.data_evento ? " de " + dataBR(a.data_evento) : "") + " excluído" } });
+    aviso("Agendamento excluído.");
+  };
   const p = processos.get(a.processo_numero); const dias = a.data_evento ? diferencaDias(a.data_evento, hojeBR()) : null; const balcao = a.modalidade === "jf_balcao";
   const rel = dias == null ? "sem data" : dias < 0 ? (balcao ? "prazo encerrado" : "já passou") : dias === 0 ? (balcao ? "último dia" : "é hoje") : dias === 1 ? (balcao ? "até amanhã" : "amanhã") : (balcao ? "faltam " : "em ") + dias + " dias";
   const avisado = a.status === "avisado"; const aud = ehAudiencia(a.tipo_evento); const encerrado = !a.realizado_em && dias != null && dias < 0;
@@ -107,6 +118,7 @@ function LinhaAto({ a, comCliente, onEditar }: { a: Aviso; comCliente?: boolean;
       {onEditar && !a.realizado_em && <button className="btn ghost" title="Editar data, hora, local ou modalidade" aria-label={"Editar o agendamento: " + quem} onClick={onEditar}>Editar</button>}
       {a.realizado_em ? <button className="btn ghost" title="Desfazer: o ato volta para a lista das próximas" aria-label={"Desfazer realizado: " + quem} onClick={() => realizado(a, false)}>Desfazer</button>
         : <button className="btn ghost" title="Marcar como realizado: o ato aconteceu (o cliente compareceu / assinou o termo)" aria-label={"Marcar como realizado: " + quem} onClick={() => realizado(a, true)}><span aria-hidden="true">✓</span> Realizado</button>}
+      {podeExcluir && <button className="btn ghost ag-ex" title="Excluir este agendamento (ex.: feito em duplicidade). Pede um segundo clique." aria-label={"Excluir o agendamento: " + quem} onClick={excluir}>Excluir</button>}
     </div></div>;
 }
 
