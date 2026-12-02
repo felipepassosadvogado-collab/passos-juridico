@@ -162,9 +162,9 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
           <label className="f">Corrigir até<input type="date" value={env.ate} min={hojeBR()} onChange={(e) => setEnv({ ...env, ate: e.target.value })} /></label>
           <div className="f wide">Anexos que vão junto (opcional)
             <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>Os documentos que a petição junta (ex.: histórico de créditos, histórico de empréstimos), para quem corrige ver e para irem ao protocolo junto com a peça. PDF, fotos, Word ou Excel, até 20 MB cada.</span>
-            <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4 }}>+ Anexar documentos<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+            <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4 }}>+ Anexar documentos<input type="file" hidden multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.csv,.ods,.odt,.txt,.jpg,.jpeg,.png,.webp,.heic,.zip" onChange={(e) => {
               const novos: File[] = [];
-              for (const f of Array.from(e.target.files || [])) { if (!/\.(pdf|docx|xlsx|jpe?g|png|webp)$/i.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+              for (const f of Array.from(e.target.files || [])) { if (!/\.(pdf|docx?|xlsx?|xlsm|csv|ods|odt|txt|jpe?g|png|webp|heic|zip)$/i.test(f.name)) { aviso(f.name + ": use PDF, Word, Excel, foto ou .zip."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
               setAnexosEnv((x) => [...x, ...novos.filter((n) => !x.some((y) => y.name === n.name && y.size === n.size))]); e.target.value = "";
             }} /></label>
             {anexosEnv.length > 0 && <div className="anexos" style={{ marginTop: 6 }}>{anexosEnv.map((f, i) => <span key={i} className="anexo"><span className="ext">{(f.name.split(".").pop() || "").toUpperCase()}</span><span className="an">{f.name}</span>

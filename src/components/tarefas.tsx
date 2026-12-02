@@ -17,7 +17,7 @@ import { ChipResp, Avatar, Ic, SelResp, useConfirmar, tamanhoBR, useRespPadrao }
 import { useJanelas } from "./janelas";
 import { useVisor } from "./visor";
 
-const EXT_OK = /\.(pdf|docx|xlsx|jpe?g|png|webp)$/i;
+const EXT_OK = /\.(pdf|docx?|xlsx?|xlsm|csv|ods|odt|txt|jpe?g|png|webp|heic|zip)$/i;
 
 /** cliente e réus da tarefa (do processo ou do atendimento pré-processual) */
 export function usePartes() {
@@ -180,9 +180,9 @@ export function ListaAnexos({ t }: { t: Tarefa }) {
 export function CampoAnexos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
   const { aviso } = useDados();
   return <div className="f wide">Anexos (opcional)
-    <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4, fontWeight: 400 }}>+ Anexar arquivos<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+    <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4, fontWeight: 400 }}>+ Anexar arquivos<input type="file" hidden multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.csv,.ods,.odt,.txt,.jpg,.jpeg,.png,.webp,.heic,.zip" onChange={(e) => {
       const novos: File[] = [];
-      for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+      for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, Word, Excel, foto ou .zip."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
       setFiles([...files, ...novos.filter((n) => !files.some((x) => x.name === n.name && x.size === n.size))]); e.target.value = "";
     }} /></label>
     {files.length > 0 && <div className="anexos" style={{ marginTop: 6 }}>{files.map((f, i) => <span key={i} className="anexo"><span className="ext">{(f.name.split(".").pop() || "").toUpperCase()}</span><span className="an">{f.name}</span><span className="muted">{tamanhoBR(f.size)}</span>
@@ -329,10 +329,10 @@ export function FormRevisao({ t, modo, onFim }: { t: Tarefa; modo: "enviar" | "d
   };
   return (
     <div className="triage edit-t" onClick={(e) => e.stopPropagation()}>
-      <label className="f wide">{modo === "enviar" ? "Anexe a peça e os documentos que ela junta (PDF, Word .docx, Excel .xlsx ou fotos, até 20 MB cada; pode escolher vários de uma vez)" : "Anexe a versão corrigida (opcional)"}
-        <input type="file" multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+      <label className="f wide">{modo === "enviar" ? "Anexe a peça e os documentos que ela junta (PDF, Word, Excel, fotos ou .zip, até 20 MB cada; pode escolher vários de uma vez)" : "Anexe a versão corrigida (opcional)"}
+        <input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.csv,.ods,.odt,.txt,.jpg,.jpeg,.png,.webp,.heic,.zip" onChange={(e) => {
           const novos: File[] = [];
-          for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+          for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, Word, Excel, foto ou .zip."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
           setFiles((x) => [...x, ...novos]); e.target.value = "";
         }} /></label>
       {files.length > 0 && <div className="wide anexos">{files.map((f, i) => (

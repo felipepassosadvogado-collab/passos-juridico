@@ -118,8 +118,8 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
               <dt>Situação</dt><dd>{situacao}</dd>
               <dt>Prazo fatal</dt><dd>{S('<rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/>')} {diaSemana(t.vencimento)}{t.dias ? <span className="muted"> · {t.dias} dias úteis</span> : null}</dd>
               <dt>Anexos</dt><dd><ListaAnexos t={t} />
-                <label className="btn ghost tj-anexar" title="Juntar arquivos a esta tarefa (PDF, Word, Excel, fotos), sem enviar para correção">+ Anexar<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={async (e) => {
-                  const fs = Array.from(e.target.files || []).filter((f) => { if (!/\.(pdf|docx|xlsx|jpe?g|png|webp)$/i.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); return false; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); return false; } return true; });
+                <label className="btn ghost tj-anexar" title="Juntar arquivos a esta tarefa (PDF, Word, Excel, fotos), sem enviar para correção">+ Anexar<input type="file" hidden multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.csv,.ods,.odt,.txt,.jpg,.jpeg,.png,.webp,.heic,.zip" onChange={async (e) => {
+                  const fs = Array.from(e.target.files || []).filter((f) => { if (!/\.(pdf|docx?|xlsx?|xlsm|csv|ods|odt|txt|jpe?g|png|webp|heic|zip)$/i.test(f.name)) { aviso(f.name + ": use PDF, Word, Excel, foto ou .zip."); return false; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); return false; } return true; });
                   e.target.value = ""; if (fs.length && await anexarTarefa([t.id], fs)) aviso(fs.length > 1 ? fs.length + " arquivos anexados." : "Arquivo anexado.");
                 }} /></label></dd>
               <dt>Criado por</dt><dd><span className="chip"><Avatar id={t.criado_por} pequeno />{nome(t.criado_por)}</span> <span className="muted">{dataHoraBR(t.criado_em)} ({haQuanto(t.criado_em)})</span></dd>
