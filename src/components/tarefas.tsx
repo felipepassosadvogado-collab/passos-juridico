@@ -17,7 +17,7 @@ import { ChipResp, Avatar, Ic, SelResp, useConfirmar, tamanhoBR, useRespPadrao }
 import { useJanelas } from "./janelas";
 import { useVisor } from "./visor";
 
-const EXT_OK = /\.(pdf|docx|xlsx)$/i;
+const EXT_OK = /\.(pdf|docx|xlsx|jpe?g|png|webp)$/i;
 
 /** cliente e réus da tarefa (do processo ou do atendimento pré-processual) */
 export function usePartes() {
@@ -292,10 +292,10 @@ export function FormRevisao({ t, modo, onFim }: { t: Tarefa; modo: "enviar" | "d
   };
   return (
     <div className="triage edit-t" onClick={(e) => e.stopPropagation()}>
-      <label className="f wide">{modo === "enviar" ? "Anexe a peça para correção (PDF, Word .docx ou Excel .xlsx, até 20 MB)" : "Anexe a versão corrigida (opcional)"}
-        <input type="file" multiple accept=".pdf,.docx,.xlsx" onChange={(e) => {
+      <label className="f wide">{modo === "enviar" ? "Anexe a peça e os documentos que ela junta (PDF, Word .docx, Excel .xlsx ou fotos, até 20 MB cada; pode escolher vários de uma vez)" : "Anexe a versão corrigida (opcional)"}
+        <input type="file" multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
           const novos: File[] = [];
-          for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+          for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
           setFiles((x) => [...x, ...novos]); e.target.value = "";
         }} /></label>
       {files.length > 0 && <div className="wide anexos">{files.map((f, i) => (

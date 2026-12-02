@@ -39,6 +39,8 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
   // depois de gerar: a minuta já vai anexada na tarefa e dá para mandar para correção daqui mesmo
   const souTitular = eu.papel === "titular"; const titularId = equipe.find((x) => x.papel === "titular" && x.ativo && x.id !== eu.id)?.id || (souTitular ? eu.id : "");
   const [env, setEnv] = useState({ revisor: titularId, recado: "", ate: isoData(proximoDiaUtil(paraData(hojeBR()))) }); const [enviando, setEnviando] = useState(false); const [enviada, setEnviada] = useState(false);
+  // anexos que vão junto com a peça para correção (ex.: os documentos da petição de juntada)
+  const [anexosEnv, setAnexosEnv] = useState<File[]>([]);
   const podeEnviar = !!tarefa && (tarefa.responsavel === eu.id || tarefa.criado_por === eu.id) && !["revisao", "feito"].includes(tarefa.status);
   // aberta fora da tarefa: oferece ligar a uma tarefa minha já aberta neste processo (a da intimação primeiro), em vez de criar outra
   const minhasAbertas = podeEnviar ? [] : tarefasParaLigar([...tarefas.values()], ctx.numero, eu.id, ctx.publicacaoId);
@@ -49,7 +51,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
     setEnviando(true);
     try {
       // ligada a uma tarefa minha: a minuta já está nos anexos dela
-      if (podeEnviar && minuta.doc) { if (await acoes.enviar(tarefa!, [], env.recado.trim(), env.revisor, env.ate)) setEnviada(true); return; }
+      if (podeEnviar && minuta.doc) { if (await acoes.enviar(tarefa!, anexosEnv, env.recado.trim(), env.revisor, env.ate)) setEnviada(true); return; }
       // sem tarefa: cria uma no processo e envia com a minuta anexada
       let t = podeEnviar ? tarefa! : ligar ? tarefas.get(ligar) || null : null;
       if (!t) {
@@ -57,7 +59,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
         if (error || !data) { aviso(msgErro(error)); return; }
         aplicar("tarefas", data); t = data;
       }
-      if (await acoes.enviar(t!, [minuta.arq], env.recado.trim(), env.revisor, env.ate)) setEnviada(true);
+      if (await acoes.enviar(t!, [minuta.arq, ...anexosEnv], env.recado.trim(), env.revisor, env.ate)) setEnviada(true);
     } finally { setEnviando(false); }
   }; const [erroMsg, setErroMsg] = useState("");
   const pecas = PECAS;
@@ -149,7 +151,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
           }} /></label>}
         </div>
       </section>}
-      {res && minuta && (enviada || (podeEnviar && tarefa?.status === "revisao") ? <div className="banner ok">Enviada para correção de {nome(env.revisor)}, com a minuta anexada.</div>
+      {res && minuta && (enviada || (podeEnviar && tarefa?.status === "revisao") ? <div className="banner ok">Enviada para correção de {nome(env.revisor)}, com a minuta{anexosEnv.length ? ` e ${anexosEnv.length} anexo(s)` : ""} anexada.</div>
         : <section className="triage">
           <div className="wide" style={{ fontWeight: 600 }}>Enviar para correção</div>
           {minhasAbertas.length > 0 && <label className="f wide">Ligar à tarefa<select value={ligar} onChange={(e) => setLigar(e.target.value)}>
@@ -158,6 +160,16 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
             <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>A minuta vai anexada nessa tarefa e ela segue para correção; assim não fica uma tarefa duplicada aberta.</span></label>}
           <label className="f">Quem corrige<SelResp valor={env.revisor} vazio="— escolher —" excluir={souTitular ? [] : [eu.id]} onChange={(v) => setEnv({ ...env, revisor: v || "" })} /></label>
           <label className="f">Corrigir até<input type="date" value={env.ate} min={hojeBR()} onChange={(e) => setEnv({ ...env, ate: e.target.value })} /></label>
+          <div className="f wide">Anexos que vão junto (opcional)
+            <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>Os documentos que a petição junta (ex.: histórico de créditos, histórico de empréstimos), para quem corrige ver e para irem ao protocolo junto com a peça. PDF, fotos, Word ou Excel, até 20 MB cada.</span>
+            <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4 }}>+ Anexar documentos<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+              const novos: File[] = [];
+              for (const f of Array.from(e.target.files || [])) { if (!/\.(pdf|docx|xlsx|jpe?g|png|webp)$/i.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+              setAnexosEnv((x) => [...x, ...novos.filter((n) => !x.some((y) => y.name === n.name && y.size === n.size))]); e.target.value = "";
+            }} /></label>
+            {anexosEnv.length > 0 && <div className="anexos" style={{ marginTop: 6 }}>{anexosEnv.map((f, i) => <span key={i} className="anexo"><span className="ext">{(f.name.split(".").pop() || "").toUpperCase()}</span><span className="an">{f.name}</span>
+              <button className="btn ghost" onClick={() => setAnexosEnv(anexosEnv.filter((_, j) => j !== i))}>Tirar</button></span>)}</div>}
+          </div>
           <label className="f wide">Recado (opcional)<input value={env.recado} placeholder="Ex.: conferir o pedido de reinclusão do INSS" onChange={(e) => setEnv({ ...env, recado: e.target.value })} /></label>
           <div className="wide muted" style={{ fontSize: 12.5 }}>Vai {minuta.editada ? "a versão editada" : "a minuta gerada"}{podeEnviar ? ", que já está nos anexos da tarefa." : `. ${tarefa ? "Esta tarefa é de " + nome(tarefa.responsavel) + ", então" : "Como a petição não está ligada a uma tarefa,"} cria a tarefa “${res.titulo ? nomeBonito(res.titulo) : "Petição"}: corrigir a minuta” no processo, já com a minuta anexada.`}</div>
           <div className="wide tools"><button className="btn primary" disabled={enviando || !env.revisor} onClick={enviarCorrecao}>{enviando ? "Enviando…" : "Enviar para correção"}</button></div>

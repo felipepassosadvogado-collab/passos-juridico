@@ -66,4 +66,10 @@ describe("peça aprovada: só a versão final vai para o protocolo", () => {
     expect(versaoFinal(docs).map((x) => x.id).sort()).toEqual(["b", "v2", "z1"]);
     expect(versaoFinal([docs[0]]).map((x) => x.id)).toEqual(["v1"]);
   });
+  it("peça editada antes e anexos da juntada enviados depois com a correção: vão os dois", () => {
+    const d = (id: string, nome: string, em: string) => ({ id, nome, em });
+    const docs = [d("m", "Peticao_juntada.docx", "2026-12-02T10:00:00Z"), d("e", "Peticao_juntada_editada.docx", "2026-12-02T12:00:00Z"),
+      d("h1", "Historico de credito.pdf", "2026-12-02T13:30:00Z"), d("h2", "Historico de emprestimos.pdf", "2026-12-02T13:30:10Z")];
+    expect(versaoFinal(docs).map((x) => x.id).sort()).toEqual(["e", "h1", "h2"]);
+  });
 });

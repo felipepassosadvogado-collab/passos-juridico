@@ -44,5 +44,11 @@ export function versaoFinal<D extends { id: string; nome: string; em: string }>(
   const pecas = docs.filter((d) => !/\.zip$/i.test(d.nome)).sort((a, b) => b.em.localeCompare(a.em));
   const zips = docs.filter((d) => /\.zip$/i.test(d.nome)).sort((a, b) => b.em.localeCompare(a.em));
   const lim = pecas.length ? Date.parse(pecas[0].em) - 10 * 60000 : 0;
-  return [...pecas.filter((d) => Date.parse(d.em) >= lim), ...zips.slice(0, 1)];
+  const leva = pecas.filter((d) => Date.parse(d.em) >= lim);
+  // a peça (.docx) pode ter sido trocada antes e os anexos da juntada (PDF, fotos) enviados depois, junto com a correção:
+  // a última leva de .docx também entra, mesmo que não esteja na última leva de arquivos
+  const docx = pecas.filter((d) => /\.docx$/i.test(d.nome));
+  const limDocx = docx.length ? Date.parse(docx[0].em) - 10 * 60000 : 0;
+  const pecaFinal = docx.filter((d) => Date.parse(d.em) >= limDocx && !leva.includes(d));
+  return [...leva, ...pecaFinal, ...zips.slice(0, 1)];
 }
