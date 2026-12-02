@@ -11,7 +11,7 @@ import { hojeBR, isoData, paraData, proximoDiaUtil, situacaoPrazo } from "@/lib/
 import { PROTOCOLO_ACAO, STATUS_NOME, atoPub, destinoProtocolo, faseCRM } from "@/lib/regras";
 import type { Evento, Publicacao, Tarefa } from "@/lib/tipos";
 import { tarefaDeOrigem, versaoFinal } from "@/lib/tarefasAtivas";
-import { FormEdicao, FormRevisao, ListaAnexos, useAcoesTarefa } from "./tarefas";
+import { FormEdicao, FormRevisao, ListaAnexos, useAcoesTarefa, useAnexarTarefa } from "./tarefas";
 import { CorpoEvento } from "./processo";
 import { useJanelas } from "./janelas";
 import { useVisor } from "./visor";
@@ -30,7 +30,7 @@ const S = (d: string) => <svg viewBox="0 0 20 20" width="16" height="16" aria-hi
 
 export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => void }) {
   const { tarefas, processos, clientes, casos, anexos, avisos, sb, eu, titular, nome, aviso, registrar } = useDados(); const j = useJanelas();
-  const acoes = useAcoesTarefa(); const confirmar = useConfirmar();
+  const acoes = useAcoesTarefa(); const confirmar = useConfirmar(); const anexarTarefa = useAnexarTarefa();
   const t = tarefas.get(id);
   const [form, setForm] = useState<"" | "enviar" | "devolver" | "editar" | "protocolo" | "aprovar">(""); const [prot, setProt] = useState({ numero: "", obs: "" }); const [salvando, setSalvando] = useState(false);
   const [aba, setAba] = useState<"atividade" | "historico">("atividade");
@@ -117,7 +117,11 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
               {t.revisor && <><dt>Corrige</dt><dd><span className="chip"><Avatar id={t.revisor} pequeno />{nome(t.revisor)}</span>{(t.status === "revisao" || t.status === "ajustes") && t.correcao_ate && <span className={"pill " + situacaoPrazo(t.correcao_ate).cor} style={{ marginLeft: 8 }}>{t.status === "revisao" ? "corrigir" : "ajustar"} até {dataBR(t.correcao_ate)}</span>}</dd></>}
               <dt>Situação</dt><dd>{situacao}</dd>
               <dt>Prazo fatal</dt><dd>{S('<rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/>')} {diaSemana(t.vencimento)}{t.dias ? <span className="muted"> · {t.dias} dias úteis</span> : null}</dd>
-              <dt>Anexos</dt><dd><ListaAnexos t={t} />{!t.id || <span className="muted s">{""}</span>}</dd>
+              <dt>Anexos</dt><dd><ListaAnexos t={t} />
+                <label className="btn ghost tj-anexar" title="Juntar arquivos a esta tarefa (PDF, Word, Excel, fotos), sem enviar para correção">+ Anexar<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={async (e) => {
+                  const fs = Array.from(e.target.files || []).filter((f) => { if (!/\.(pdf|docx|xlsx|jpe?g|png|webp)$/i.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); return false; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); return false; } return true; });
+                  e.target.value = ""; if (fs.length && await anexarTarefa([t.id], fs)) aviso(fs.length > 1 ? fs.length + " arquivos anexados." : "Arquivo anexado.");
+                }} /></label></dd>
               <dt>Criado por</dt><dd><span className="chip"><Avatar id={t.criado_por} pequeno />{nome(t.criado_por)}</span> <span className="muted">{dataHoraBR(t.criado_em)} ({haQuanto(t.criado_em)})</span></dd>
               {t.protocolo_avisado_em && <><dt>Protocolo</dt><dd className="tj-prot"><span className="pill ok">✓ protocolado em {dataHoraBR(t.protocolo_avisado_em)}</span>
                 {t.protocolo_numero && <span>nº <strong className="mono">{t.protocolo_numero}</strong> <button className="icb-q mini" title="Copiar o nº do protocolo" aria-label="Copiar o número do protocolo" onClick={async () => { try { await navigator.clipboard.writeText(t.protocolo_numero!); aviso("Nº do protocolo copiado."); } catch { aviso(t.protocolo_numero!); } }}>{S('<rect x="6.5" y="6.5" width="10" height="10" rx="2"/><path d="M13.5 6.5V4.5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h2"/>')}</button></span>}

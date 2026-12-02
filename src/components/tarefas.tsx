@@ -169,17 +169,49 @@ export function ListaAnexos({ t }: { t: Tarefa }) {
       {lista.map((a) => (
         <button key={a.id} className="anexo" title="Ver o documento numa caixa ao lado" onClick={() => visor.verGuardado(a.caminho, a.nome, a.mime)}>
           <span className="ext">{(a.nome.split(".").pop() || "").toUpperCase()}</span><span className="an">{a.nome}</span>
-          <span className="muted">{(a.etapa === "devolucao" ? "correção de " : "") + nome(a.por) + " · " + dataHoraBR(a.em) + " · " + tamanhoBR(a.tamanho || 0)}</span>
+          <span className="muted">{(a.etapa === "devolucao" ? "correção de " : a.etapa === "anexo" ? "anexo de " : "") + nome(a.por) + " · " + dataHoraBR(a.em) + " · " + tamanhoBR(a.tamanho || 0)}</span>
         </button>
       ))}
     </div>
   );
 }
 
+/** anexos escolhidos antes de criar a tarefa (PDF, Word, Excel, fotos), até 20 MB cada */
+export function CampoAnexos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
+  const { aviso } = useDados();
+  return <div className="f wide">Anexos (opcional)
+    <label className="btn" style={{ alignSelf: "flex-start", marginTop: 4, fontWeight: 400 }}>+ Anexar arquivos<input type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+      const novos: File[] = [];
+      for (const f of Array.from(e.target.files || [])) { if (!EXT_OK.test(f.name)) { aviso(f.name + ": use PDF, foto, .docx ou .xlsx."); continue; } if (f.size > 20 * 1048576) { aviso(f.name + " passa de 20 MB."); continue; } novos.push(f); }
+      setFiles([...files, ...novos.filter((n) => !files.some((x) => x.name === n.name && x.size === n.size))]); e.target.value = "";
+    }} /></label>
+    {files.length > 0 && <div className="anexos" style={{ marginTop: 6 }}>{files.map((f, i) => <span key={i} className="anexo"><span className="ext">{(f.name.split(".").pop() || "").toUpperCase()}</span><span className="an">{f.name}</span><span className="muted">{tamanhoBR(f.size)}</span>
+      <button className="btn ghost" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Tirar</button></span>)}</div>}
+  </div>;
+}
+
+/** grava arquivos como anexos de uma (ou várias) tarefas */
+export function useAnexarTarefa() {
+  const { sb, aplicar, aviso } = useDados();
+  return async (tarefaIds: string[], files: File[]) => {
+    for (const f of files) {
+      const caminho = `tarefas/${tarefaIds[0]}/${Date.now().toString(36)}-${f.name.replace(/[^\w.\-]+/g, "_")}`;
+      const up = await sb.storage.from("documentos").upload(caminho, f, { contentType: f.type || undefined });
+      if (up.error) { aviso("Não consegui enviar " + f.name + "."); return false; }
+      for (const id of tarefaIds) { // tarefa repetida: o mesmo arquivo aparece em todas
+        const { data, error } = await sb.from("documentos").insert({ tarefa_id: id, etapa: "anexo", nome: f.name, caminho, tamanho: f.size, mime: f.type || null }).select().single();
+        if (error) { aviso(msgErro(error)); return false; }
+        aplicar("anexos", data);
+      }
+    }
+    return true;
+  };
+}
+
 /** formulário de tarefa usado na publicação, no processo, no atendimento e em "Nova tarefa" */
 /** tarefa da rotina do escritório, sem processo (ex.: "verificar os prazos do dia"), com repetição opcional */
 export function FormTarefaAutonoma({ onCriada }: { onCriada?: () => void }) {
-  const { sb, eu, aplicar, aviso, nome } = useDados(); const hoje = hojeBR(); const rp = useRespPadrao(eu.id);
+  const { sb, eu, aplicar, aviso, nome } = useDados(); const hoje = hojeBR(); const rp = useRespPadrao(eu.id); const anexar = useAnexarTarefa(); const [files, setFiles] = useState<File[]>([]);
   const [f, setF] = useState({ titulo: "", detalhe: "", resp: rp.inicial as string | null, inicio: hoje, repetir: "nao" as "nao" | "util" | "todo" | "semana", ate: isoData(somaDias(paraData(hoje), 30)), imp: false, urg: false });
   const [ocupado, setOcupado] = useState(false);
   const datas = datasRepeticao(f.inicio, f.ate, f.repetir);
@@ -192,6 +224,7 @@ export function FormTarefaAutonoma({ onCriada }: { onCriada?: () => void }) {
       const r = await inserirEmLote(sb, "tarefas", datas.map((v) => ({ processo_numero: null, caso_id: null, tipo: null, descricao, vencimento: v, responsavel: f.resp || null, criado_por: eu.id, importante: f.imp, urgente: f.urg })), 100);
       for (const t of r.linhas) aplicar("tarefas", t);
       if (r.erro && !r.linhas.length) { aviso(msgErro(r.erro)); return; }
+      if (files.length && r.linhas.length) await anexar(r.linhas.map((t) => t.id as string), files);
       const quem = f.resp === eu.id ? "você" : nome(f.resp);
       aviso(r.linhas.length > 1 ? `${r.linhas.length} tarefas criadas para ${quem}, de ${dataBR(datas[0])} a ${dataBR(datas[datas.length - 1])}.` + (r.erro ? " Algumas não foram gravadas: " + msgErro(r.erro) : "") : `Tarefa criada para ${quem}, vence em ${dataBR(datas[0])}.`);
       onCriada?.();
@@ -211,6 +244,7 @@ export function FormTarefaAutonoma({ onCriada }: { onCriada?: () => void }) {
           <label className="chk imp"><input type="checkbox" checked={f.imp} onChange={(e) => setF({ ...f, imp: e.target.checked })} />Importante</label>
           <label className="chk urg"><input type="checkbox" checked={f.urg} onChange={(e) => setF({ ...f, urg: e.target.checked })} />Urgente</label>
         </div>
+        <CampoAnexos files={files} setFiles={setFiles} />
       </div>
       <div className="muted s" aria-live="polite">{f.titulo.trim() ? <>Nome na lista: <b>Tarefa autônoma: {f.titulo.trim()}</b>. </> : null}
         {f.repetir === "nao" ? "Uma tarefa, sem processo." : datas.length ? `Vai criar ${datas.length} tarefa${datas.length > 1 ? "s" : ""}, uma por ${f.repetir === "semana" ? "semana" : "dia"}, de ${dataBR(datas[0])} a ${dataBR(datas[datas.length - 1])}${f.repetir === "util" ? " (sem sábados, domingos e feriados nacionais)" : ""}. Cada uma aparece na Agenda no seu dia.` : "Confira as datas."}</div>
@@ -225,6 +259,7 @@ export function FormTarefa({ numero, casoId, pub, tipo, desc, dias, resp, extra,
   onCriada?: (t: Tarefa) => void; aoCriar?: () => Promise<void> | void; botoes?: React.ReactNode;
 }) {
   const { sb, eu, aplicar, aviso, nome, processos } = useDados(); const j = useJanelas(); const rp = useRespPadrao(resp !== undefined ? resp : eu.id);
+  const anexar = useAnexarTarefa(); const [files, setFiles] = useState<File[]>([]);
   const proc = numero ? processos.get(numero) : undefined; const foro = foroDe(numero, proc?.tribunal); const cidade = proc ? cidadeDoProcesso(proc) : null;
   const [f, setF] = useState({ tipo: tipo && TAREFAS.includes(tipo) ? tipo : "", desc: desc || "", dias: dias ? String(dias) : "", venc: "", vencMan: false, resp: rp.inicial, imp: false, urg: false });
   const [ocupado, setOcupado] = useState(false);
@@ -241,9 +276,10 @@ export function FormTarefa({ numero, casoId, pub, tipo, desc, dias, resp, extra,
       processo_numero: numero || null, caso_id: casoId || null, publicacao_id: pub?.id ?? null, tipo: f.tipo && f.tipo !== "Outra" ? f.tipo : null,
       descricao, vencimento: venc, dias: +f.dias || null, responsavel: f.resp || null, importante: f.imp, urgente: f.urg,
     }).select().single();
-    setOcupado(false);
-    if (error) { aviso(msgErro(error)); return; }
+    if (error) { setOcupado(false); aviso(msgErro(error)); return; }
     aplicar("tarefas", data);
+    if (files.length) await anexar([data.id], files);
+    setOcupado(false);
     await aoCriar?.();
     aviso("Tarefa criada para " + (f.resp === eu.id ? "você" : nome(f.resp)) + ", vence em " + dataBR(venc) + ".");
     onCriada?.(data as Tarefa);
@@ -262,6 +298,7 @@ export function FormTarefa({ numero, casoId, pub, tipo, desc, dias, resp, extra,
           <label className="chk imp"><input type="checkbox" checked={f.imp} onChange={(e) => setF({ ...f, imp: e.target.checked })} />Importante</label>
           <label className="chk urg"><input type="checkbox" checked={f.urg} onChange={(e) => setF({ ...f, urg: e.target.checked })} />Urgente</label>
         </div>
+        <CampoAnexos files={files} setFiles={setFiles} />
       </div>
       <div className="acts"><button className="btn primary" disabled={ocupado} onClick={criar}>{Ic.tarefa}{ocupado ? "Criando…" : "Criar tarefa"}</button>
         {numero && !pub && <button className="btn" title="Agendar audiência ou coleta neste processo" onClick={() => j.agendarAto(numero)}>📅 Agendar audiência / coleta</button>}

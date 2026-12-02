@@ -1115,3 +1115,4 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .proc-acoes .icb-q.off { opacity: .35; cursor: not-allowed; }
 .av-ult { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font-size: 13px; }
 .ag-ex{color:var(--late)}
+.tj-anexar{margin-top:4px;font-size:13px}
