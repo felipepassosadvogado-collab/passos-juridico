@@ -1,5 +1,4 @@
 "use client";
-import { DevolvidasConcluidas } from "@/components/devolvidas";
 import { substituidasPorProtocolo } from "@/lib/tarefasAtivas";
 import { teclado } from "@/components/ui";
 import Link from "next/link";
@@ -84,7 +83,6 @@ function Painel() {
   return (
     <>
       <div className="head"><div><h2>Olá, {eu.nome.split(/[\s.]/)[0]}</h2><div className="sub">{dia.charAt(0).toUpperCase() + dia.slice(1)} · o que está com você e com a equipe</div></div><div className="tools"><BotaoDjen /></div></div>
-      <DevolvidasConcluidas />
       <div className="stats">
         <Link className="stat" href="/publicacoes"><span className="n">{x.cx.length}</span><span className="l">intimações para ler</span></Link>
         <button className={"stat" + (x.venc ? " late" : "")} onClick={() => vai("sec-minhas")}><span className="n">{x.minhas.length}</span><span className="l">{x.venc ? (x.venc === x.minhas.length ? `minhas tarefas em aberto, ${x.venc === 1 ? "vencendo ou vencida" : "todas vencendo ou vencidas"}` : `minhas tarefas em aberto, ${x.venc} vencendo ou vencidas`) : "minhas tarefas em aberto"}</span></button>
