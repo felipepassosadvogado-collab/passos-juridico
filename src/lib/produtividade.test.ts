@@ -25,3 +25,14 @@ describe("tarefas na produtividade: envios e peças refeitas", () => {
     expect(r.map((x) => [x.cat, x.ref])).toEqual([["Peças refeitas após correção", 30], ["Peças enviadas para correção", 60], ["Tarefas concluídas", 15]]);
   });
 });
+describe("peça refeita anexada e não reenviada", () => {
+  it("conta na hora em que anexou; depois do reenvio, conta só o reenvio", () => {
+    const t = { id: "a", status: "ajustes", tipo: "Manifestação ao laudo pericial", descricao: "x", feito_em: null, feito_por: null, responsavel: "amanda", devolvido_em: "2026-12-03T16:59:00Z" };
+    const envs = [{ tarefa_id: "a", em: "2026-11-23T16:55:00Z" }];
+    const anx = [{ tarefa_id: "a", por: "amanda", em: "2026-12-03T17:21:00Z" }, { tarefa_id: "a", por: "felipe", em: "2026-12-03T16:59:00Z" }];
+    const r = atividadesDeTarefas([t], envs, "amanda", "2026-12-01T03:00:00Z", "2026-12-04T02:59:59Z", anx);
+    expect(r.map((x) => [x.cat, x.em])).toEqual([["Peças refeitas após correção", "2026-12-03T17:21:00Z"]]);
+    const r2 = atividadesDeTarefas([t], [...envs, { tarefa_id: "a", em: "2026-12-03T18:00:00Z" }], "amanda", "2026-12-01T03:00:00Z", "2026-12-04T02:59:59Z", anx);
+    expect(r2.map((x) => x.em)).toEqual(["2026-12-03T18:00:00Z"]);
+  });
+});

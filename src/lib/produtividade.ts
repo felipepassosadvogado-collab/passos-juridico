@@ -65,7 +65,7 @@ export function calcularProdutividade(atividades: Atividade[], acessos: { dia: s
 
 export const horasMin = (m: number) => { const r = Math.round(m); return r < 60 ? r + " min" : Math.floor(r / 60) + "h" + String(r % 60).padStart(2, "0"); };
 
-type TarefaProd = { id: string; status: string; tipo: string | null; descricao: string; feito_em: string | null; feito_por: string | null; responsavel: string | null };
+type TarefaProd = { id: string; status: string; tipo: string | null; descricao: string; feito_em: string | null; feito_por: string | null; responsavel: string | null; devolvido_em?: string | null };
 /**
  * Atividades de tarefa de uma pessoa no período:
  *  - cada envio para correção conta como trabalho feito — o 1º envio vale a peça inteira; cada reenvio depois de
@@ -73,7 +73,8 @@ type TarefaProd = { id: string; status: string; tipo: string | null; descricao: 
  *  - tarefa concluída por ela conta uma vez, a não ser que já tenha contado pelos envios (não conta em dobro).
  * envios: eventos "correcao_enviada" dela (incluindo os de antes do período, para saber qual rodada é).
  */
-export function atividadesDeTarefas(tarefas: TarefaProd[], envios: { tarefa_id: string | null; em: string }[], pessoa: string, ini: string, fim: string): Atividade[] {
+export function atividadesDeTarefas(tarefas: TarefaProd[], envios: { tarefa_id: string | null; em: string }[], pessoa: string, ini: string, fim: string,
+  anexos: { tarefa_id: string | null; por: string | null; em: string }[] = []): Atividade[] {
   const porTarefa = new Map<string, string[]>();
   for (const e of envios) if (e.tarefa_id) (porTarefa.get(e.tarefa_id) || porTarefa.set(e.tarefa_id, []).get(e.tarefa_id)!).push(e.em);
   const tar = new Map(tarefas.map((t) => [t.id, t]));
@@ -84,6 +85,14 @@ export function atividadesDeTarefas(tarefas: TarefaProd[], envios: { tarefa_id: 
       if (em < ini || em > fim) return;
       out.push(i === 0 ? { em, tipo: "tarefa", ref, cat: "Peças enviadas para correção" } : { em, tipo: "tarefa", ref: Math.max(15, Math.round(ref / 2)), cat: "Peças refeitas após correção" });
     });
+  }
+  // devolvida com ajustes, peça refeita e anexada por ela, mas ainda não reenviada: conta na hora em que anexou
+  for (const t of tarefas) {
+    if (t.status !== "ajustes" || !t.devolvido_em) continue;
+    if ((porTarefa.get(t.id) || []).some((em) => em > t.devolvido_em!)) continue;
+    const meus = anexos.filter((d) => d.tarefa_id === t.id && d.por === pessoa && d.em > t.devolvido_em!).map((d) => d.em).sort();
+    const em = meus[meus.length - 1]; if (!em || em < ini || em > fim) continue;
+    out.push({ em, tipo: "tarefa", ref: Math.max(15, Math.round(refTarefa(t.tipo, t.descricao) / 2)), cat: "Peças refeitas após correção" });
   }
   for (const t of tarefas) {
     if (t.status !== "feito" || !t.feito_em || t.feito_em < ini || t.feito_em > fim || porTarefa.has(t.id)) continue;

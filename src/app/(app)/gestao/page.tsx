@@ -106,7 +106,7 @@ function Rosca({ fatias, centro, sub }: { fatias: { v: number; cor: string; nome
 }
 
 export default function Gestao() {
-  const { tarefas, equipe, titular, nome, processos, v, sb, online, eu, aviso } = useDados(); const [gerandoPdf, setGerandoPdf] = useState(false); const partes = usePartes(); const j = useJanelas();
+  const { tarefas, equipe, titular, nome, processos, v, sb, online, eu, aviso, anexos } = useDados(); const [gerandoPdf, setGerandoPdf] = useState(false); const partes = usePartes(); const j = useJanelas();
   const [per, setPer] = useState<[string, string]>(PRESETS[2][1]()); const [rascunho, setRascunho] = useState<[string, string]>(per);
   const [pessoa, setPessoa] = useState(""); const [visao, setVisao] = useState<Visao>("prod"); const [q, setQ] = useState("");
   const [ord, setOrd] = useState<"conclusao" | "prazo" | "cliente">("conclusao"); const [filtro, setFiltro] = useState(false); const [busca, setBusca] = useState(false);
@@ -186,7 +186,7 @@ export default function Gestao() {
         ]);
         const ativ = [
           // envios para correção (1ª vez e cada peça refeita depois de devolvida) + tarefas concluídas, sem contar em dobro
-          ...atividadesDeTarefas(todas, (envs || []) as { tarefa_id: string | null; em: string }[], pessoa, ini, fim),
+          ...atividadesDeTarefas(todas, (envs || []) as { tarefa_id: string | null; em: string }[], pessoa, ini, fim, [...anexos.values()]),
           ...((pubs || []) as { concluida_em: string }[]).filter((x) => x.concluida_em).map((x) => ({ em: x.concluida_em, tipo: "publicacao" as const, ref: MIN_PUBLICACAO })),
           ...((msgs || []) as { em: string }[]).map((x) => ({ em: x.em, tipo: "mensagem" as const, ref: MIN_MENSAGEM })),
         ];
