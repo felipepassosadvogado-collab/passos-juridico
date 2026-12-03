@@ -152,6 +152,17 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
             {ehProtocolo && t.status !== "feito" && docsPeca.filter((d) => !/\.zip$/i.test(d.nome)).length > 1 && <div className="banner erro" role="alert">
               <b>Atenção: esta tarefa tem {docsPeca.filter((d) => !/\.zip$/i.test(d.nome)).length} arquivos anexados.</b> Antes de protocolar, confira qual é a <b>versão final aprovada</b>; pode haver versão anterior junto.
               {t.origem_id && tarefas.get(t.origem_id) && <> <button className="reflink" onClick={() => j.abrirTarefa(t.origem_id!)}>Ver as rodadas de correção</button></>}</div>}
+            {(() => {
+              // devolvida com ajustes e já tem arquivo novo do responsável, mas ainda não voltou para correção
+              if (t.status !== "ajustes" || !t.devolvido_em) return null;
+              const novos = [...anexos.values()].filter((d) => d.tarefa_id === t.id && d.em > t.devolvido_em! && d.por === t.responsavel);
+              if (!novos.length) return null;
+              const ult = novos.sort((a, b) => b.em.localeCompare(a.em))[0];
+              return <div className="tj-falta-env" role="status">
+                <span><b>{souResp ? "Você anexou" : nome(t.responsavel).split(" ")[0] + " anexou"} a versão corrigida</b> ({ult.nome}, {dataHoraBR(ult.em)}), mas ela <b>ainda não voltou para correção</b>{souResp ? "." : ": a tarefa continua com " + nome(t.responsavel).split(" ")[0] + "."}</span>
+                {souResp && <button className="btn primary" onClick={() => setForm("enviar")}>Enviar para correção</button>}
+              </div>;
+            })()}
             {t.caso_id ? <JornadaAtendimento t={t} eu={eu.id} /> : <FluxoCorrecao t={t} evs={evs} nome={nome} eu={eu.id} />}
             {t.nota_correcao && ["revisao", "ajustes"].includes(t.status) && <div className="ai tj-nota"><span className="muted">{(() => { const ult = [...evs].reverse().find((e) => e.tipo === (t.status === "revisao" ? "correcao_enviada" : "correcao_devolvida")); const quem = ult ? ` por ${ult.por === eu.id ? "você" : nome(ult.por).split(" ")[0]} em ${dataHoraBR(ult.em)}` : ""; return t.status === "revisao" ? `Recado de quem enviou${quem}:` : `Ajustes pedidos${quem}. O que fazer agora:`; })()}</span>
               <div>{t.nota_correcao.split("\n").map((l, i) => <div key={i} className={/^✓/.test(l) ? "ok-l" : /^✗/.test(l) ? "falta-l" : ""}>{l || "\u00a0"}</div>)}</div></div>}

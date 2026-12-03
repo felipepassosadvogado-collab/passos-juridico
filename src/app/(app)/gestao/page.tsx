@@ -176,15 +176,17 @@ export default function Gestao() {
           ac = { dias: l.length, tempo: tempo(l.reduce((s2, a) => s2 + (a.segundos || 0), 0)), entradaMedia: hm(l.reduce((s2, a) => s2 + min(a.primeiro), 0) / l.length), saidaMedia: hm(l.reduce((s2, a) => s2 + min(a.ultimo), 0) / l.length) };
         }
         // produtividade estimada: tarefas, intimações tratadas e mensagens enviadas por ela no período
-        const { calcularProdutividade, refTarefa, MIN_PUBLICACAO, MIN_MENSAGEM } = await import("@/lib/produtividade");
+        const { calcularProdutividade, atividadesDeTarefas, MIN_PUBLICACAO, MIN_MENSAGEM } = await import("@/lib/produtividade");
         const ini = new Date(per[0] + "T00:00:00-03:00").toISOString(), fim = new Date(per[1] + "T23:59:59-03:00").toISOString();
-        const [{ data: pubs }, { data: msgs }] = await Promise.all([
+        const desde = new Date(Date.parse(ini) - 180 * 86400e3).toISOString(); // envios anteriores: para saber se é 1ª rodada ou peça refeita
+        const [{ data: pubs }, { data: msgs }, { data: envs }] = await Promise.all([
           sb.from("publicacoes").select("concluida_em").eq("concluida_por", pessoa).gte("concluida_em", ini).lte("concluida_em", fim).limit(5000),
           sb.from("wa_mensagens").select("em").eq("enviado_por", pessoa).eq("de_mim", true).gte("em", ini).lte("em", fim).limit(5000),
+          sb.from("eventos").select("tarefa_id,em").eq("tipo", "correcao_enviada").eq("por", pessoa).gte("em", desde).lte("em", fim).limit(10000),
         ]);
         const ativ = [
-          ...todas.filter((t) => t.status === "feito" && t.feito_em && (t.feito_por ? t.feito_por === pessoa : t.responsavel === pessoa) && t.feito_em >= ini && t.feito_em <= fim)
-            .map((t) => ({ em: t.feito_em!, tipo: "tarefa" as const, ref: refTarefa(t.tipo, t.descricao) })),
+          // envios para correção (1ª vez e cada peça refeita depois de devolvida) + tarefas concluídas, sem contar em dobro
+          ...atividadesDeTarefas(todas, (envs || []) as { tarefa_id: string | null; em: string }[], pessoa, ini, fim),
           ...((pubs || []) as { concluida_em: string }[]).filter((x) => x.concluida_em).map((x) => ({ em: x.concluida_em, tipo: "publicacao" as const, ref: MIN_PUBLICACAO })),
           ...((msgs || []) as { em: string }[]).map((x) => ({ em: x.em, tipo: "mensagem" as const, ref: MIN_MENSAGEM })),
         ];

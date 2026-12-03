@@ -1116,3 +1116,4 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .av-ult { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font-size: 13px; }
 .ag-ex{color:var(--late)}
 .tj-anexar{margin-top:4px;font-size:13px}
+.tj-falta-env { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
