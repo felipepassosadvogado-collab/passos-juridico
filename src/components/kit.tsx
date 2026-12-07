@@ -36,7 +36,7 @@ export async function guardarNaFicha(sb: any, clienteId: string, tipo: string, n
 }
 
 export function PastaProtocolo({ clienteId, nomeCliente, banco, atualizar, numero, casoId }: { clienteId: string; nomeCliente: string; banco: string; atualizar: number; numero?: string | null; casoId?: string | null }) {
-  const { sb, aviso, eu, equipe, casos, aplicar, registrar } = useDados(); const visor = useVisor(); const acoes = useAcoesTarefa();
+  const { sb, aviso, eu, equipe, casos, aplicar, registrar, tarefas } = useDados(); const visor = useVisor(); const acoes = useAcoesTarefa();
   // quem corrige: o titular; o próprio titular também pode corrigir a si mesmo (para conferir como fica)
   const souTitular = eu.papel === "titular"; const titular = equipe.find((p) => p.papel === "titular" && p.ativo && p.id !== eu.id) || (souTitular ? eu : undefined);
   const [envio, setEnvio] = useState<{ revisor: string; prazo: string; recado: string } | null>(null);
@@ -88,7 +88,10 @@ export function PastaProtocolo({ clienteId, nomeCliente, banco, atualizar, numer
     catch (e) { aviso((e as Error).message || "Não consegui montar a pasta."); }
     finally { setOcupado(""); }
   };
-  /** cria a tarefa da inicial e já envia para correção, com a pasta (.zip) e a inicial em Word anexadas */
+  /** tarefa "Elaboração de inicial" em aberto deste atendimento/processo (a mais recente), se houver */
+  const existente = [...tarefas.values()].filter((x) => x.tipo === "Elaboração de inicial" && ["aberto", "andamento", "ajustes"].includes(x.status)
+    && (numero ? x.processo_numero === numero : !!casoId && x.caso_id === casoId)).sort((a, b) => b.criado_em.localeCompare(a.criado_em))[0];
+  /** envia para correção a tarefa da inicial (a que já existe; senão cria), com a pasta (.zip) e a inicial em Word anexadas */
   const enviarCorrecao = async () => {
     if (!envio) return; if (!envio.revisor) { aviso("Escolha quem vai corrigir."); return; } if (!numero && !casoId) { aviso("Cadastre antes o atendimento ou o processo deste cliente."); return; }
     setOcupado("Montando a pasta…");
@@ -98,9 +101,14 @@ export function PastaProtocolo({ clienteId, nomeCliente, banco, atualizar, numer
       if (ini) { const { data } = await sb.storage.from("documentos").download(ini.caminho); if (data) arquivos.unshift(new File([data], ini.nome, { type: ini.mime || data.type })); }
       setOcupado("Enviando para correção…");
       const conf = ITENS_KIT.map((i) => (z.faltam.some((x) => x.startsWith(i.n)) ? "✗ " : "✓ ") + i.n + " " + i.nome).join("\n");
-      const { data: t, error } = await sb.from("tarefas").insert({ processo_numero: numero || null, caso_id: numero ? null : casoId, tipo: "Elaboração de inicial", descricao: "Petição inicial: corrigir a peça e conferir a documentação do protocolo", vencimento: envio.prazo || null, responsavel: eu.id }).select().single();
-      if (error || !t) { aviso(msgErro(error)); return; }
-      aplicar("tarefas", t);
+      // usa a tarefa "Elaboração de inicial" que já existe para este atendimento/processo (a que o Dr. Felipe passou);
+      // só cria uma nova se não houver nenhuma em aberto — assim não ficam duas tarefas da mesma inicial
+      let t = existente;
+      if (!t) {
+        const r = await sb.from("tarefas").insert({ processo_numero: numero || null, caso_id: numero ? null : casoId, tipo: "Elaboração de inicial", descricao: "Petição inicial: corrigir a peça e conferir a documentação do protocolo", vencimento: envio.prazo || null, responsavel: eu.id }).select().single();
+        if (r.error || !r.data) { aviso(msgErro(r.error)); return; }
+        t = r.data as typeof t; aplicar("tarefas", r.data);
+      }
       const nota = [envio.recado.trim(), "Conferir a documentação:\n" + conf].filter(Boolean).join("\n\n");
       const ok = await acoes.enviar(t, arquivos, nota, envio.revisor);
       if (ok && casoId && !numero) { const c = casos.get(casoId); if (c && c.etapa !== "Revisão da inicial") { const r = await sb.from("casos").update({ etapa: "Revisão da inicial" }).eq("id", casoId).select().single(); if (r.data) { aplicar("casos", r.data); registrar({ caso_id: casoId, tipo: "fase", dados: { fase: "Revisão da inicial" } }); } } }
@@ -121,7 +129,7 @@ export function PastaProtocolo({ clienteId, nomeCliente, banco, atualizar, numer
         <label className="f">Quem corrige<SelResp valor={envio.revisor} vazio="— escolher —" excluir={souTitular ? [] : [eu.id]} onChange={(v) => setEnvio({ ...envio, revisor: v || "" })} /></label>
         <label className="f">Prazo da correção<input type="date" value={envio.prazo} onChange={(e) => setEnvio({ ...envio, prazo: e.target.value })} /></label>
         <label className="f wide">Recado (opcional)<input value={envio.recado} placeholder="Ex.: conferir o valor da causa e os contratos" onChange={(e) => setEnvio({ ...envio, recado: e.target.value })} /></label>
-        <div className="wide muted" style={{ fontSize: 12.5 }}>Cria a tarefa da inicial e envia para correção com a inicial em Word e a pasta (.zip) anexadas, mais a lista do que está e do que falta na documentação. {casoId && !numero ? "O atendimento passa para “Revisão da inicial”." : ""}</div>
+        <div className="wide muted" style={{ fontSize: 12.5 }}>{existente ? <>Envia a tarefa <b>“{existente.descricao}”</b> (de {nomeBonito(equipe.find((p) => p.id === existente.responsavel)?.nome || "")}) para correção</> : "Cria a tarefa da inicial e envia para correção"} com a inicial em Word e a pasta (.zip) anexadas, mais a lista do que está e do que falta na documentação. {casoId && !numero ? "O atendimento passa para “Revisão da inicial”." : ""}</div>
         <div className="wide tools"><button className="btn primary" disabled={!!ocupado} onClick={enviarCorrecao}>{ocupado || "Enviar para correção"}</button></div>
       </div>}
       <div className="kit-lista">{ITENS_KIT.map((i) => { const l = doItem(i); return (

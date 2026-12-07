@@ -155,6 +155,20 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
               <b>Atenção: esta tarefa tem {docsPeca.filter((d) => !/\.zip$/i.test(d.nome)).length} arquivos anexados.</b> Antes de protocolar, confira qual é a <b>versão final aprovada</b>; pode haver versão anterior junto.
               {t.origem_id && tarefas.get(t.origem_id) && <> <button className="reflink" onClick={() => j.abrirTarefa(t.origem_id!)}>Ver as rodadas de correção</button></>}</div>}
             {(() => {
+              // inicial duplicada: a petição foi enviada para correção por outra tarefa da mesma inicial (criada depois);
+              // esta ficou parada sem a peça — dá para encerrá-la como duplicada
+              if (t.tipo !== "Elaboração de inicial" || !["aberto", "andamento"].includes(t.status) || t.enviado_em) return null;
+              const outra = [...tarefas.values()].find((x) => x.id !== t.id && x.tipo === "Elaboração de inicial" && x.criado_em > t.criado_em
+                && ["revisao", "ajustes", "aprovada", "feito"].includes(x.status) && (t.processo_numero ? x.processo_numero === t.processo_numero : !!t.caso_id && x.caso_id === t.caso_id));
+              if (!outra || !(movo || souRev)) return null;
+              return <div className="tj-falta-env" role="status">
+                <span>A petição desta inicial foi enviada por outra tarefa: <button className="reflink" onClick={() => j.abrirTarefa(outra.id)}><b>{outra.descricao}</b></button> ({STATUS_NOME[outra.status]?.toLowerCase()}). Esta ficou duplicada, sem a peça.</span>
+                <button className="btn primary" onClick={async () => {
+                  if (await acoes.status(t, "feito")) registrar({ tarefa_id: t.id, processo_numero: t.processo_numero, caso_id: t.caso_id, tipo: "comentario", dados: { texto: "Tarefa encerrada como duplicada: a inicial seguiu pela tarefa “" + outra.descricao + "”." } });
+                }}>Encerrar esta (duplicada)</button>
+              </div>;
+            })()}
+            {(() => {
               // devolvida com ajustes e já tem arquivo novo do responsável, mas ainda não voltou para correção
               if (t.status !== "ajustes" || !t.devolvido_em) return null;
               const novos = [...anexos.values()].filter((d) => d.tarefa_id === t.id && d.em > t.devolvido_em! && d.por === t.responsavel);
@@ -169,6 +183,10 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
             {t.nota_correcao && ["revisao", "ajustes"].includes(t.status) && <div className="ai tj-nota"><span className="muted">{(() => { const ult = [...evs].reverse().find((e) => e.tipo === (t.status === "revisao" ? "correcao_enviada" : "correcao_devolvida")); const quem = ult ? ` por ${ult.por === eu.id ? "você" : nome(ult.por).split(" ")[0]} em ${dataHoraBR(ult.em)}` : ""; return t.status === "revisao" ? `Recado de quem enviou${quem}:` : `Ajustes pedidos${quem}. O que fazer agora:`; })()}</span>
               <div>{t.nota_correcao.split("\n").map((l, i) => <div key={i} className={/^✓/.test(l) ? "ok-l" : /^✗/.test(l) ? "falta-l" : ""}>{l || "\u00a0"}</div>)}</div></div>}
             {!movo && !souRev && !done && t.responsavel && <div className="muted" style={{ fontSize: 12.5 }}>Só {nome(t.responsavel)} ou quem criou a tarefa ({nome(t.criado_por)}) pode iniciar ou concluir esta tarefa.</div>}
+            {form === "enviar" && t.tipo === "Elaboração de inicial" && (t.caso_id || t.processo_numero) && <div className="tj-falta-env" role="note">
+              <span>Petição inicial: o jeito mais fácil é enviar pela <b>Pasta para protocolo</b> do cliente — vai a inicial em Word e a pasta (.zip) <b>nesta mesma tarefa</b>, sem precisar baixar e escolher os arquivos.</span>
+              <button className="btn" onClick={() => { setForm(""); if (t.caso_id) j.abrirCaso(t.caso_id); else if (t.processo_numero) j.abrirProcesso(t.processo_numero); }}>Abrir a pasta do cliente</button>
+            </div>}
             {form === "enviar" && <FormRevisao t={t} modo="enviar" onFim={() => setForm("")} />}
             {form === "devolver" && <FormRevisao t={t} modo="devolver" onFim={() => setForm("")} />}
             {form === "aprovar" && <div className="triage edit-t">
