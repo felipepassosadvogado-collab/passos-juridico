@@ -1315,3 +1315,9 @@ create policy titular_procuracoes on public.procuracoes_lidas for all to authent
 drop policy if exists criador_exclui_aviso on public.avisos_cliente;
 create policy criador_exclui_aviso on public.avisos_cliente for delete to authenticated
   using (public.membro_ativo() and criado_por = auth.uid());
+
+-- 0033_wa_lid.sql
+alter table public.wa_conversas add column if not exists lid text;
+create index if not exists wa_conversas_lid on public.wa_conversas (lid);
+-- conversas que foram abertas com o próprio @lid como identificador
+update public.wa_conversas set lid = jid where lid is null and jid like '%@lid';

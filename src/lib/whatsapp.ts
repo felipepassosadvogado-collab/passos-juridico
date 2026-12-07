@@ -59,6 +59,12 @@ export function telefoneDaChave(key: Record<string, unknown> | undefined) {
   return pn ? soFone(pn) : "";
 }
 
+/** identificador interno (@lid) do contato, se veio na mensagem */
+export function lidDaChave(key: Record<string, unknown> | undefined) {
+  const cands = [key?.remoteJid, key?.remoteJidAlt, key?.senderLid, key?.participantLid, key?.participant].map((x) => String(x || ""));
+  return cands.find((x) => /@lid$/.test(x)) || "";
+}
+
 export type MsgWa = { tipo: string; texto: string; nome?: string; mime?: string };
 /** texto e tipo de uma mensagem do WhatsApp (Baileys) */
 export function lerMensagem(m: Record<string, any> | undefined): MsgWa { // eslint-disable-line @typescript-eslint/no-explicit-any
