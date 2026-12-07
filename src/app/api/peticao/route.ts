@@ -1,3 +1,4 @@
+import { danoMoralPorContratos } from "@/lib/danoMoral";
 import { medir } from "@/lib/operacao";
 import JSZip from "jszip";
 import { membroDaRota, erro } from "@/lib/rota";
@@ -8,7 +9,7 @@ import { chaveBanco } from "@/lib/regras";
 
 type Pedido = {
   clienteId: string; genero: "F" | "M"; cidadeJuizo: string; especie: string; nb: string; pagador: string; banco: string; bancoQualif: string;
-  contratos: { numero: string; parcela: string; inclusao: string }[]; total: string; moral: string; indebitoAtualizado?: string; numero?: string | null; casoId?: string | null;
+  contratos: { numero: string; parcela: string; inclusao: string }[]; total: string; moral: string; moralManual?: boolean; indebitoAtualizado?: string; numero?: string | null; casoId?: string | null;
 };
 const xmlEsc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -27,7 +28,9 @@ async function tratar(req: Request) {
 
   const F = pi.genero === "F", a = F ? "a" : "o";
   // pedido de danos materiais = indébito atualizado (dobro com correção e juros, do cálculo); sem cálculo, o dobro nominal
-  const tot = numeroBR(pi.total), dobro = tot * 2, moral = numeroBR(pi.moral), material = numeroBR(pi.indebitoAtualizado) || dobro, causa = material + moral;
+  // danos morais: regra do escritório (10 mil + 5 mil por contrato a mais), salvo se mudado à mão na tela
+  const moralRegra = danoMoralPorContratos(cs.length);
+  const tot = numeroBR(pi.total), dobro = tot * 2, moral = pi.moralManual && numeroBR(pi.moral) ? numeroBR(pi.moral) : Math.max(numeroBR(pi.moral), moralRegra), material = numeroBR(pi.indebitoAtualizado) || dobro, causa = material + moral;
   const anos = idade(cli.nascimento); const um = cs.length === 1;
   const fatos = um
     ? "ao contrato nº " + cs[0].numero + (cs[0].parcela ? ", no valor de parcela mensal de R$ " + moeda(cs[0].parcela) : "") + (cs[0].inclusao ? ", incluído em " + dataBR(cs[0].inclusao) : "")

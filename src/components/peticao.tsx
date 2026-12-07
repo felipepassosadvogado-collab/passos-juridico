@@ -1,4 +1,5 @@
 "use client";
+import { danoMoralPorContratos, explicaDanoMoral } from "@/lib/danoMoral";
 import { avisarColchetes } from "./colchetes";
 import { Cronometro } from "./carregando";
 import { obterIndices } from "@/lib/indicesBcb";
@@ -33,7 +34,7 @@ export function JanelaInicial({ ctx, onFechar, onIntermediaria, onCumprimento, o
     return l.length ? l.map((c) => ({ numero: c.numero, parcela: c.parcela, inclusao: /^\d\d\/\d\d\/\d{4}$/.test(c.averbacao) ? c.averbacao.split("/").reverse().join("-") : "" })) : [{ numero: "", parcela: "", inclusao: "" }];
   });
   const [files, setFiles] = useState<File[]>([]); const [nota, setNota] = useState(""); const [lendo, setLendo] = useState(false); const [gerando, setGerando] = useState(false);
-  const [confirmQ, setConfirmQ] = useState(false); const [kitV, setKitV] = useState(0); const [totalManual, setTotalManual] = useState(false);
+  const [confirmQ, setConfirmQ] = useState(false); const [kitV, setKitV] = useState(0); const [totalManual, setTotalManual] = useState(false); const [moralManual, setMoralManual] = useState(false);
   const [calc, setCalc] = useState({ regime: "jf" as Regime, ate: mesAtual(), dobro: true, modulacao: false, usarNaCausa: true });
   const [ix, setIx] = useState<(Indices & { fonte: string }) | null>(null); const [res, setRes] = useState<Resultado | null>(null); const [calculando, setCalculando] = useState(false);
   // qualificação cadastrada no réu (cadastro de réus) tem preferência sobre o texto com [colchetes]
@@ -49,7 +50,10 @@ export function JanelaInicial({ ctx, onFechar, onIntermediaria, onCumprimento, o
   const anos = idade(cli.nascimento);
   function somaDescontada() { return Math.round(paraCalculo().reduce((s, c) => s + c.parcela * c.qtd, 0) * 100) / 100; }
   const autoTotal = somaDescontada(); const totalStr = !totalManual && autoTotal > 0 ? moeda(autoTotal) : pi.total;
-  const tot = numeroBR(totalStr), dobro = tot * 2, moral = numeroBR(pi.moral); const atualizado = res && calc.usarNaCausa ? res.tot.total : 0; const causa = (atualizado || dobro) + moral;
+  // danos morais pela regra do escritório: 10 mil com um contrato, +5 mil por contrato a mais (soma sozinho; dá para mudar à mão)
+  const nContratos = Math.max(1, contratos.filter((c) => c.numero.trim() || c.parcela.trim()).length);
+  const moralAuto = danoMoralPorContratos(nContratos); const moralStr = moralManual ? pi.moral : moeda(moralAuto);
+  const tot = numeroBR(totalStr), dobro = tot * 2, moral = numeroBR(moralStr); const atualizado = res && calc.usarNaCausa ? res.tot.total : 0; const causa = (atualizado || dobro) + moral;
 
   const lerExtrato = async () => {
     setLendo(true); setNota("");
@@ -76,7 +80,7 @@ export function JanelaInicial({ ctx, onFechar, onIntermediaria, onCumprimento, o
     if (/\[[A-ZÇÃ\/ ]+\]/.test(pi.bancoQualif) && !confirmQ) { setConfirmQ(true); aviso("A qualificação do banco ainda tem campos entre colchetes. Clique de novo para gerar assim mesmo."); return; }
     setGerando(true);
     try {
-      const r = await fetch("/api/peticao", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...pi, total: totalStr, indebitoAtualizado: atualizado ? moeda(atualizado) : "", contratos, clienteId: cli.id, numero: ctx.numero || null, casoId: ctx.casoId || null }) });
+      const r = await fetch("/api/peticao", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...pi, moral: moralStr, moralManual, total: totalStr, indebitoAtualizado: atualizado ? moeda(atualizado) : "", contratos, clienteId: cli.id, numero: ctx.numero || null, casoId: ctx.casoId || null }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); aviso(j.erro || "Não foi possível gerar o arquivo."); return; }
       const nome = decodeURIComponent(r.headers.get("x-nome-arquivo") || "Peticao_Inicial.docx");
       const blob = await r.blob(); baixar(nome, blob); avisarColchetes(blob, nome); aviso("Petição gerada e guardada na pasta para protocolo. Revise no Word antes de protocolar.");
@@ -146,7 +150,11 @@ export function JanelaInicial({ ctx, onFechar, onIntermediaria, onCumprimento, o
         <label className="f">Total já descontado (R$){!totalManual && autoTotal > 0 ? <span className="muted" style={{ fontWeight: 400 }}> · soma das parcelas dos contratos</span> : null}
           <input inputMode="decimal" value={totalStr} placeholder="preencha parcela e 1º desconto dos contratos" onChange={(e) => { setTotalManual(true); set({ total: e.target.value }); }} />
           {totalManual && autoTotal > 0 && numeroBR(pi.total) !== autoTotal && <button className="reflink" style={{ alignSelf: "flex-start" }} onClick={() => setTotalManual(false)}>Voltar à soma dos contratos (R$ {moeda(autoTotal)})</button>}</label>
-        {campo("moral", "Danos morais (R$)")}</div>
+        <label className="f">Danos morais (R$)<span className="muted" style={{ fontWeight: 400 }}> · {explicaDanoMoral(nContratos)}</span>
+          <input inputMode="decimal" value={moralStr} onChange={(e) => { setMoralManual(true); set({ moral: e.target.value }); }} />
+          {moralManual && numeroBR(pi.moral) !== moralAuto && <span className="s" style={{ color: numeroBR(pi.moral) < moralAuto ? "var(--late)" : undefined }}>
+            {numeroBR(pi.moral) < moralAuto ? "Abaixo da regra do escritório para " + nContratos + " contrato(s). " : "Diferente da regra do escritório. "}
+            <button className="reflink" onClick={() => setMoralManual(false)}>Usar R$ {moeda(moralAuto)}</button></span>}</label></div>
       <section className="panel calc"><div className="ph"><h3>Cálculo atualizado</h3><span className="muted" style={{ fontSize: 12 }}>parcelas em dobro, com correção e juros desde cada desconto</span></div>
         <div className="pb" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div className="form2">
