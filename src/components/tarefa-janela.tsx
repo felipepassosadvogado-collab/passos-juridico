@@ -10,7 +10,7 @@ import { bancoCurto, dataBR, dataHoraBR, foneWhatsapp, iniciais, nomeBonito } fr
 import { hojeBR, isoData, paraData, proximoDiaUtil, situacaoPrazo } from "@/lib/prazos";
 import { PROTOCOLO_ACAO, STATUS_NOME, atoPub, destinoProtocolo, faseCRM } from "@/lib/regras";
 import type { Evento, Publicacao, Tarefa } from "@/lib/tipos";
-import { tarefaDeOrigem, versaoFinal } from "@/lib/tarefasAtivas";
+import { ehTarefaDePeca, tarefaDeOrigem, versaoFinal } from "@/lib/tarefasAtivas";
 import { FormEdicao, FormRevisao, ListaAnexos, useAcoesTarefa, useAnexarTarefa } from "./tarefas";
 import { CorpoEvento } from "./processo";
 import { useJanelas } from "./janelas";
@@ -62,6 +62,8 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
   const marcados = vaiProt ?? [...finais];
   const aprovar = async () => { setSalvando(true); try { if (await acoes.aprovar(t, protAte, marcados)) { setForm(""); setVaiProt(null); } } finally { setSalvando(false); } };
   const ehProtocolo = t.tipo === "Protocolo da inicial" || t.tipo === "Protocolo da peça";
+  // peça: Enviar para correção → aprovada → protocolada (conclui). Tarefa simples: só Concluir. Nunca os dois juntos.
+  const peca = ehTarefaDePeca(t);
   const podeProtocolar = movo && !t.protocolo_avisado_em && !["revisao", "ajustes"].includes(t.status);
   const registrarProtocolo = async () => {
     if (!prot.numero.trim() && !confirmar("p" + t.id, aviso, "Sem o nº do protocolo? Clique de novo em “Registrar” para salvar assim mesmo.")) return;
@@ -85,7 +87,7 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
     <div className="modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
       <div className="modal largo tj" role="dialog" aria-modal="true" aria-label={"Tarefa: " + t.descricao}>
         <div className="tj-barra">
-          {movo && t.status !== "revisao" && (() => {
+          {movo && t.status !== "revisao" && (done || !peca) && (() => {
             // devolvida com ajustes e quem clica não é o responsável: a tarefa está com ele para corrigir — concluir pede confirmação
             const comOutro = t.status === "ajustes" && !souResp;
             // reabrir uma tarefa que foi concluída logo depois de devolvida: volta para "ajustes" (com o responsável), não para o começo
@@ -98,7 +100,7 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
               }}>{done ? "↺ Reabrir" : "✓ Concluir"}</button>;
           })()}
           {movo && t.status === "aberto" && <button className="btn" onClick={() => acoes.status(t, "andamento")}>Iniciar</button>}
-          {movo && !done && t.status !== "revisao" && <button className="btn" onClick={() => alterna("enviar")}>{form === "enviar" ? "Cancelar envio" : "Enviar p/ correção"}</button>}
+          {movo && !done && peca && !["revisao", "aprovada"].includes(t.status) && <button className={form === "enviar" ? "btn" : "btn primary"} title="Peça pronta: vai para correção. A tarefa só fica concluída depois de aprovada e protocolada." onClick={() => alterna("enviar")}>{form === "enviar" ? "Cancelar envio" : "Enviar p/ correção"}</button>}
           {souRev && <button className="btn primary" onClick={() => alterna("aprovar")}>{form === "aprovar" ? "Cancelar" : "Aprovar"}</button>}
           {souRev && <button className="btn" onClick={() => alterna("devolver")}>{form === "devolver" ? "Cancelar" : "Devolver com ajustes"}</button>}
           {podeProtocolar && <button className={t.status === "aprovada" ? "btn primary" : "btn"} onClick={() => alterna("protocolo")}>{form === "protocolo" ? "Cancelar protocolo" : <>{S('<path d="M4 10.5l4 4 8-9"/>')}Protocolado</>}</button>}

@@ -52,3 +52,15 @@ export function versaoFinal<D extends { id: string; nome: string; em: string }>(
   const pecaFinal = docx.filter((d) => Date.parse(d.em) >= limDocx && !leva.includes(d));
   return [...leva, ...pecaFinal, ...zips.slice(0, 1)];
 }
+
+/**
+ * Tarefa de peça (passa por correção do Dr. Felipe): o caminho é "Enviar para correção" → aprovar → protocolar,
+ * e ela só fica concluída depois do protocolo — não tem botão "Concluir". As demais (ligar para o cliente, conferir,
+ * tarefas autônomas, a própria tarefa de protocolo) têm só "Concluir".
+ */
+const PECA = /inicial|recurso|contrarraz|r[ée]plica|laudo|alega[çc]|cumprimento|c[áa]lculo|embargo|quesito|peti[çc][ãa]o|manifesta[çc]|impugna|contesta|pe[çc]a\b|minuta|apela|agravo|memoriais|juntada|presta[çc][ãa]o de contas|notifica[çc][ãa]o extrajudicial/i;
+export function ehTarefaDePeca(t: { tipo?: string | null; descricao?: string | null; status?: string; enviado_em?: string | null; origem_id?: string | null }) {
+  if (/^protocol|^conferir protocolo|^tarefa aut[ôo]noma/i.test(t.tipo || "") || /^protocolar\b|^protocolo d|^tarefa aut[ôo]noma/i.test(t.descricao || "")) return false;
+  if (t.enviado_em || ["revisao", "ajustes", "aprovada"].includes(t.status || "")) return true; // já entrou no fluxo de correção
+  return PECA.test(t.tipo || "") || PECA.test(t.descricao || "");
+}

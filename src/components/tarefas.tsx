@@ -62,13 +62,13 @@ export function useAcoesTarefa() {
       const rd = await sb.from("documentos").insert({ tarefa_id: n.id, etapa: "envio", nome: a.nome, caminho, tamanho: a.tamanho, mime: a.mime }).select().single();
       if (rd.data) { aplicar("anexos", rd.data); copiados++; }
     }
-    if (eu.id === t.responsavel) { const rf = await sb.from("tarefas").update({ status: "feito" }).eq("id", t.id).select().single(); if (rf.data) aplicar("tarefas", rf.data); }
+    // a peça aprovada fica "aprovada — aguardando protocolo" e só é concluída quando o protocolo for feito (fecharInicial)
     return ` Criei a tarefa “${tipo}” para ${nome(t.responsavel).split(" ")[0]}, vencendo em ${dataBR(venc)}${copiados ? ", com a peça anexada" : " (os arquivos continuam nesta tarefa)"}.`;
   };
   /** protocolo concluído: a peça aprovada que o originou também é concluída */
   const fecharInicial = async (t: Tarefa) => {
     if (t.tipo !== "Protocolo da inicial" && t.tipo !== "Protocolo da peça") return;
-    const alvos = [...tarefas.values()].filter((x) => x.status === "aprovada" && x.responsavel === eu.id &&
+    const alvos = [...tarefas.values()].filter((x) => x.status === "aprovada" &&
       (t.origem_id ? x.id === t.origem_id : t.tipo === "Protocolo da inicial" && !!t.caso_id && x.caso_id === t.caso_id && x.tipo === "Elaboração de inicial"));
     if (!alvos.length) return; // uma gravação para todas (antes: uma por tarefa)
     const r = await atualizarAgrupado(sb, "tarefas", "id", alvos.map((x) => ({ id: x.id, campos: { status: "feito" } }))); for (const x of r.linhas) aplicar("tarefas", x);

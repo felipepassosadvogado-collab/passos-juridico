@@ -68,7 +68,7 @@ export function sugerirFase(p: Pick<Processo, "orgao" | "classe" | "ultimo_ato">
   return "";
 }
 
-export const STATUS_NOME: Record<string, string> = { aberto: "Em aberto", andamento: "Em andamento", revisao: "Em correção", ajustes: "Ajustes pedidos", aprovada: "Aprovada", feito: "Cumprida" };
+export const STATUS_NOME: Record<string, string> = { aberto: "Em aberto", andamento: "Em andamento", revisao: "Em correção", ajustes: "Ajustes pedidos", aprovada: "Aprovada — aguardando protocolo", feito: "Cumprida" };
 /** rótulo do passo da correção, com o nome de quem corrige */
 export function rotuloCorrecao(t: Tarefa, nome: (id?: string | null) => string): [string, string] | null {
   const r = nome(t.revisor);
