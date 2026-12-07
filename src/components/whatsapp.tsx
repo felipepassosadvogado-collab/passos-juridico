@@ -183,7 +183,8 @@ const hm = (s: string) => new Date(s).toLocaleString("pt-BR", { timeZone: "Ameri
  * Compacto (tela do WhatsApp): só aparece se houver problema ou conserto nas últimas 2 horas.
  */
 export function VigiaWa({ compacto }: { compacto?: boolean }) {
-  const { config, titular, aviso } = useDados(); const v = config.whatsapp_vigia as VigiaUi | undefined; const [rodando, setRodando] = useState(false);
+  const { config, titular, aviso } = useDados(); const v = config.whatsapp_vigia as VigiaUi | undefined; const sy = config.whatsapp_sync as { em?: string; recuperadasHoje?: number; dia?: string; erro?: string | null } | undefined;
+  const syHoje = sy?.dia === new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) ? sy?.recuperadasHoje || 0 : 0; const [rodando, setRodando] = useState(false);
   // minimizar (tela do WhatsApp): vira um selinho pequeno, lembrado neste navegador
   const [min, setMinS] = useState(() => { try { return localStorage.getItem("wa.vigia.min") === "1"; } catch { return false; } });
   const setMin = (x: boolean) => { setMinS(x); try { localStorage.setItem("wa.vigia.min", x ? "1" : "0"); } catch { /* sem armazenamento */ } };
@@ -224,7 +225,8 @@ export function VigiaWa({ compacto }: { compacto?: boolean }) {
       <div className="wa-vigia-h">
         <strong>{v.ok ? (recentes.length ? "Vigia: conexão consertada" : "Vigia: conexão viva") : "Vigia: problema na conexão"}</strong>
         <span className="muted s">verificado {hm(v.em)}{velho ? " (há mais de 40 min)" : ""}{v.sonda === "ok" ? " · WhatsApp respondendo" : v.sonda === "falhou" ? " · WhatsApp não respondeu" : ""}
-          {v.ultimaRecebidaSistema ? " · última mensagem recebida " + hm(v.ultimaRecebidaSistema) : ""}{v.ultimoReinicio ? " · último reinício " + hm(v.ultimoReinicio) : ""}</span>
+          {v.ultimaRecebidaSistema ? " · última mensagem recebida " + hm(v.ultimaRecebidaSistema) : ""}{v.ultimoReinicio ? " · último reinício " + hm(v.ultimoReinicio) : ""}
+          {sy?.em ? " · servidor conferido " + hm(sy.em) + (syHoje ? ` (${syHoje} buscada(s) hoje que a entrega automática não trouxe)` : "") : ""}{sy?.erro ? " · erro ao buscar: " + sy.erro : ""}</span>
         {botoes}
       </div>
       {!v.ok && <div className="s">{v.resumo}</div>}
@@ -238,8 +240,11 @@ export function VigiaWa({ compacto }: { compacto?: boolean }) {
 export function useBatimentoWa() {
   useEffect(() => {
     const bate = () => { if (document.visibilityState === "visible") fetch("/api/whatsapp/vigia").catch(() => {}); };
+    // a cada minuto, busca no servidor o que a entrega automática não trouxe (o servidor roda no máx. a cada 45 s, para todos)
+    const sinc = () => { if (document.visibilityState === "visible") fetch("/api/whatsapp/sincronizar").catch(() => {}); };
     const t0 = setTimeout(bate, 20000); const t = setInterval(bate, 10 * 60e3);
-    return () => { clearTimeout(t0); clearInterval(t); };
+    const s0 = setTimeout(sinc, 5000); const s1 = setInterval(sinc, 60e3);
+    return () => { clearTimeout(t0); clearInterval(t); clearTimeout(s0); clearInterval(s1); };
   }, []);
 }
 

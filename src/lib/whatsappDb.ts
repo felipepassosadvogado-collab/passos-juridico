@@ -89,7 +89,7 @@ export const statusWa = (s: unknown) => STATUS[String(s || "")];
  * Grava uma mensagem do WhatsApp (evento do webhook ou mensagem recuperada do servidor pelo vigia).
  * Devolve null quando não é para gravar (grupo, reação…) ou quando já estava gravada.
  */
-export async function gravarMensagem(adm: Adm, d: Record<string, any>, op: { recuperada?: boolean } = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function gravarMensagem(adm: Adm, d: Record<string, any>, op: { recuperada?: boolean; fresca?: boolean } = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const key = d?.key || {}; const jid = String(key.remoteJid || "");
   if (!jid || /@g\.us$|@broadcast$|@newsletter$|^status@/.test(jid)) return null; // grupos, status e canais ficam de fora
   const m = lerMensagem(d.message);
@@ -110,7 +110,7 @@ export async function gravarMensagem(adm: Adm, d: Record<string, any>, op: { rec
   const maisNova = !conv.ultima_em || em >= conv.ultima_em; // mensagem recuperada pode ser mais antiga que a última da conversa
   await adm.from("wa_conversas").update({
     ...(maisNova ? { ultima_em: em, ultima_texto: (m.texto || RESUMO_TIPO[m.tipo] || "").slice(0, 200) } : {}), arquivada: false,
-    ...(deMim ? {} : { nao_lidas: (conv.nao_lidas || 0) + 1, ...(op.recuperada ? { aguardando_equipe: true } : {}) }),
+    ...(deMim ? {} : { nao_lidas: (conv.nao_lidas || 0) + 1, ...(op.recuperada && !op.fresca ? { aguardando_equipe: true } : {}) }), // recuperada antiga: fica para a equipe; fresca: o assistente responde
   }).eq("id", conv.id);
   return { conv, msgId: ins[0].id as string, waId: key.id as string | undefined, deMim, em };
 }
