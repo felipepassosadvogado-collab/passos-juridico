@@ -64,7 +64,9 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
   const ehProtocolo = t.tipo === "Protocolo da inicial" || t.tipo === "Protocolo da peça";
   // peça: Enviar para correção → aprovada → protocolada (conclui). Tarefa simples: só Concluir. Nunca os dois juntos.
   const peca = ehTarefaDePeca(t);
-  const podeProtocolar = movo && !t.protocolo_avisado_em && !["revisao", "ajustes"].includes(t.status);
+  // devolvida e quem corrigiu já anexou a versão corrigida: dá para aprovar com ela ou protocolar direto
+  const correcaoPronta = t.status === "ajustes" && [...anexos.values()].some((d) => d.tarefa_id === t.id && d.etapa === "devolucao" && !!t.devolvido_em && Date.parse(d.em) >= Date.parse(t.devolvido_em) - 5 * 60e3);
+  const podeProtocolar = movo && !t.protocolo_avisado_em && (!["revisao", "ajustes"].includes(t.status) || correcaoPronta);
   const registrarProtocolo = async () => {
     if (!prot.numero.trim() && !confirmar("p" + t.id, aviso, "Sem o nº do protocolo? Clique de novo em “Registrar” para salvar assim mesmo.")) return;
     setSalvando(true); const ok = await acoes.protocolo(t, true, prot.numero, prot.obs); setSalvando(false);
@@ -103,6 +105,7 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
           {movo && !done && peca && ["aberto", "andamento"].includes(t.status) && <button className="btn ghost" title="Quando não há peça a fazer (ex.: o cliente não tem o documento, a juntada já foi feita, a tarefa perdeu o objeto). Pede o motivo, que fica no histórico." onClick={() => alterna("semPeca")}>{form === "semPeca" ? "Cancelar" : "Encerrar sem peça…"}</button>}
           {movo && !done && peca && !["revisao", "aprovada"].includes(t.status) && <button className={form === "enviar" ? "btn" : "btn primary"} title="Peça pronta: vai para correção. A tarefa só fica concluída depois de aprovada e protocolada." onClick={() => alterna("enviar")}>{form === "enviar" ? "Cancelar envio" : "Enviar p/ correção"}</button>}
           {souRev && <button className="btn primary" onClick={() => alterna("aprovar")}>{form === "aprovar" ? "Cancelar" : "Aprovar"}</button>}
+          {correcaoPronta && (t.revisor === eu.id || titular) && <button className="btn" title="Você mesmo já corrigiu e anexou a versão final: aprova com ela e cria a tarefa de protocolo" onClick={() => acoes.aprovar(t)}>✓ Aprovar com a versão que corrigi</button>}
           {souRev && <button className="btn" onClick={() => alterna("devolver")}>{form === "devolver" ? "Cancelar" : "Devolver com ajustes"}</button>}
           {podeProtocolar && <button className={t.status === "aprovada" ? "btn primary" : "btn"} onClick={() => alterna("protocolo")}>{form === "protocolo" ? "Cancelar protocolo" : <>{S('<path d="M4 10.5l4 4 8-9"/>')}Protocolado</>}</button>}
           {t.processo_numero && !done && (movo || souRev) && <button className="btn" onClick={() => /presta[cç][aã]o de contas/i.test((t.tipo || "") + " " + t.descricao) ? j.gerarPrestacao({ numero: t.processo_numero!, tarefaId: t.id }) : /cumprimento/i.test((t.tipo || "") + " " + t.descricao) ? j.gerarCumprimento({ numero: t.processo_numero!, tarefaId: t.id }) : j.gerarPeca({ numero: t.processo_numero!, publicacaoId: t.publicacao_id, tarefaId: t.id, tipo: t.tipo })}>{Ic.claude}{/presta[cç][aã]o de contas/i.test((t.tipo || "") + " " + t.descricao) ? "Gerar prestação de contas" : /cumprimento/i.test((t.tipo || "") + " " + t.descricao) ? "Gerar cumprimento" : "Gerar petição"}</button>}
@@ -155,6 +158,10 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
             {ehProtocolo && t.status !== "feito" && docsPeca.filter((d) => !/\.zip$/i.test(d.nome)).length > 1 && <div className="banner erro" role="alert">
               <b>Atenção: esta tarefa tem {docsPeca.filter((d) => !/\.zip$/i.test(d.nome)).length} arquivos anexados.</b> Antes de protocolar, confira qual é a <b>versão final aprovada</b>; pode haver versão anterior junto.
               {t.origem_id && tarefas.get(t.origem_id) && <> <button className="reflink" onClick={() => j.abrirTarefa(t.origem_id!)}>Ver as rodadas de correção</button></>}</div>}
+            {correcaoPronta && souResp && !form && <div className="tj-falta-env" role="status">
+              <span><b>{nome(t.revisor).split(" ")[0]} já anexou a versão corrigida.</b> Se não falta mais nada, protocole essa versão (botão <b>Protocolado</b>) — a tarefa é concluída. Se ainda há ajustes seus, faça e use <b>Enviar p/ correção</b>.</span>
+              <button className="btn primary" onClick={() => alterna("protocolo")}>Protocolado</button>
+            </div>}
             {(() => {
               // inicial duplicada: a petição foi enviada para correção por outra tarefa da mesma inicial (criada depois);
               // esta ficou parada sem a peça — dá para encerrá-la como duplicada
