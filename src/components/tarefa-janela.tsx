@@ -32,7 +32,7 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
   const { tarefas, processos, clientes, casos, anexos, avisos, sb, eu, titular, nome, aviso, registrar } = useDados(); const j = useJanelas();
   const acoes = useAcoesTarefa(); const confirmar = useConfirmar(); const anexarTarefa = useAnexarTarefa();
   const t = tarefas.get(id);
-  const [form, setForm] = useState<"" | "enviar" | "devolver" | "editar" | "protocolo" | "aprovar">(""); const [prot, setProt] = useState({ numero: "", obs: "" }); const [salvando, setSalvando] = useState(false);
+  const [form, setForm] = useState<"" | "enviar" | "devolver" | "editar" | "protocolo" | "aprovar" | "semPeca">(""); const [motivoSemPeca, setMotivoSemPeca] = useState(""); const [prot, setProt] = useState({ numero: "", obs: "" }); const [salvando, setSalvando] = useState(false);
   const [aba, setAba] = useState<"atividade" | "historico">("atividade");
   const [vaiProt, setVaiProt] = useState<string[] | null>(null); // arquivos escolhidos para o protocolo (null = a versão final sugerida)
   const [protAte, setProtAte] = useState(() => isoData(proximoDiaUtil(paraData(hojeBR()))));
@@ -100,6 +100,7 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
               }}>{done ? "↺ Reabrir" : "✓ Concluir"}</button>;
           })()}
           {movo && t.status === "aberto" && <button className="btn" onClick={() => acoes.status(t, "andamento")}>Iniciar</button>}
+          {movo && !done && peca && ["aberto", "andamento"].includes(t.status) && <button className="btn ghost" title="Quando não há peça a fazer (ex.: o cliente não tem o documento, a juntada já foi feita, a tarefa perdeu o objeto). Pede o motivo, que fica no histórico." onClick={() => alterna("semPeca")}>{form === "semPeca" ? "Cancelar" : "Encerrar sem peça…"}</button>}
           {movo && !done && peca && !["revisao", "aprovada"].includes(t.status) && <button className={form === "enviar" ? "btn" : "btn primary"} title="Peça pronta: vai para correção. A tarefa só fica concluída depois de aprovada e protocolada." onClick={() => alterna("enviar")}>{form === "enviar" ? "Cancelar envio" : "Enviar p/ correção"}</button>}
           {souRev && <button className="btn primary" onClick={() => alterna("aprovar")}>{form === "aprovar" ? "Cancelar" : "Aprovar"}</button>}
           {souRev && <button className="btn" onClick={() => alterna("devolver")}>{form === "devolver" ? "Cancelar" : "Devolver com ajustes"}</button>}
@@ -183,6 +184,17 @@ export function JanelaTarefa({ id, onFechar }: { id: string; onFechar: () => voi
             {t.nota_correcao && ["revisao", "ajustes"].includes(t.status) && <div className="ai tj-nota"><span className="muted">{(() => { const ult = [...evs].reverse().find((e) => e.tipo === (t.status === "revisao" ? "correcao_enviada" : "correcao_devolvida")); const quem = ult ? ` por ${ult.por === eu.id ? "você" : nome(ult.por).split(" ")[0]} em ${dataHoraBR(ult.em)}` : ""; return t.status === "revisao" ? `Recado de quem enviou${quem}:` : `Ajustes pedidos${quem}. O que fazer agora:`; })()}</span>
               <div>{t.nota_correcao.split("\n").map((l, i) => <div key={i} className={/^✓/.test(l) ? "ok-l" : /^✗/.test(l) ? "falta-l" : ""}>{l || "\u00a0"}</div>)}</div></div>}
             {!movo && !souRev && !done && t.responsavel && <div className="muted" style={{ fontSize: 12.5 }}>Só {nome(t.responsavel)} ou quem criou a tarefa ({nome(t.criado_por)}) pode iniciar ou concluir esta tarefa.</div>}
+            {form === "semPeca" && <div className="tj-falta-env" role="group" aria-label="Encerrar sem peça">
+              <label className="f" style={{ flex: 1, minWidth: 260 }}>Por que esta tarefa termina sem peça? <span className="muted s">(obrigatório — fica no histórico e o Dr. Felipe vê)</span>
+                <input value={motivoSemPeca} autoFocus placeholder="Ex.: a cliente não tem atestado; a juntada foi feita junto com a manifestação" onChange={(e) => setMotivoSemPeca(e.target.value)} /></label>
+              <button className="btn primary" disabled={motivoSemPeca.trim().length < 8} title={motivoSemPeca.trim().length < 8 ? "Escreva o motivo" : "Encerrar a tarefa"} onClick={async () => {
+                const motivo = motivoSemPeca.trim();
+                if (await acoes.status(t, "feito")) {
+                  registrar({ tarefa_id: t.id, processo_numero: t.processo_numero, caso_id: t.caso_id, tipo: "comentario", dados: { texto: "Encerrada sem peça: " + motivo } });
+                  setMotivoSemPeca(""); setForm("");
+                }
+              }}>Encerrar a tarefa</button>
+            </div>}
             {form === "enviar" && t.tipo === "Elaboração de inicial" && (t.caso_id || t.processo_numero) && <div className="tj-falta-env" role="note">
               <span>Petição inicial: o jeito mais fácil é enviar pela <b>Pasta para protocolo</b> do cliente — vai a inicial em Word e a pasta (.zip) <b>nesta mesma tarefa</b>, sem precisar baixar e escolher os arquivos.</span>
               <button className="btn" onClick={() => { setForm(""); if (t.caso_id) j.abrirCaso(t.caso_id); else if (t.processo_numero) j.abrirProcesso(t.processo_numero); }}>Abrir a pasta do cliente</button>
