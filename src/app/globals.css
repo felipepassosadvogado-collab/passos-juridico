@@ -1129,3 +1129,9 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .dsp-opc { display: flex; gap: 12px; flex-wrap: wrap; }
 .dsp-prev { display: flex; flex-direction: column; gap: 4px; }
 .dsp-bolha { white-space: pre-wrap; background: var(--accent-soft); border-radius: 10px 10px 10px 2px; padding: 10px 12px; max-width: 520px; font-size: 13.5px; line-height: 1.45; }
+.dsp-foto { display: flex; flex-direction: column; gap: 4px; }
+.dsp-foto-l { display: flex; gap: 10px; align-items: flex-start; }
+.dsp-foto-l img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.dsp-foto-l > div { display: flex; flex-direction: column; gap: 4px; }
+.dsp-claude { display: flex; flex-direction: column; gap: 6px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
+.dsp-bolha img { display: block; max-width: 260px; border-radius: 8px; margin-bottom: 6px; }
