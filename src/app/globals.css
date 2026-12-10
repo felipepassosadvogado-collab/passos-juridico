@@ -1117,3 +1117,15 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .ag-ex{color:var(--late)}
 .tj-anexar{margin-top:4px;font-size:13px}
 .tj-falta-env { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+/* aviso a todos os clientes */
+.dsp { padding: 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 10px; }
+.dsp-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dsp-lista { display: flex; flex-direction: column; gap: 8px; }
+.dsp-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dsp-item.pausado { border-color: var(--soon, var(--accent)); }
+.dsp-l1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dsp-novo { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.dsp-novo textarea { font-family: inherit; font-size: 13.5px; line-height: 1.45; }
+.dsp-opc { display: flex; gap: 12px; flex-wrap: wrap; }
+.dsp-prev { display: flex; flex-direction: column; gap: 4px; }
+.dsp-bolha { white-space: pre-wrap; background: var(--accent-soft); border-radius: 10px 10px 10px 2px; padding: 10px 12px; max-width: 520px; font-size: 13.5px; line-height: 1.45; }

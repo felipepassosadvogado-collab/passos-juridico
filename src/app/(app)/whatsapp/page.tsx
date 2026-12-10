@@ -7,6 +7,7 @@ import { hojeBR } from "@/lib/prazos";
 import { intervalo, PERIODOS } from "@/lib/protocolos";
 import { limitesISO, resumirEnviadas, type MsgEnviada } from "@/lib/enviadas";
 import { pdfEnviadas } from "@/lib/enviadasPdf";
+import { DisparoWa } from "@/components/disparo";
 import { useJanelas } from "@/components/janelas";
 import { AgenteNaConversa } from "@/components/agente";
 import { Ic, baixar } from "@/components/ui";
@@ -15,10 +16,10 @@ import { BuscaCliente, ClaudeNaConversa, CompositorWa, FioWa, PainelConexao, fon
 type Filtro = "todas" | "naolidas" | "equipe" | "clientes" | "sem";
 
 function WhatsApp() {
-  const sp = useSearchParams(); const { sb, clientes, processos, aviso, aplicar } = useDados(); const j = useJanelas();
+  const sp = useSearchParams(); const { sb, clientes, processos, aviso, aplicar, titular } = useDados(); const j = useJanelas();
   const { lista, semTabela, atualizar, carregado: loaded, temMais: maisConvs, maisCarregando: carregandoConvs, carregarMais: maisConversas } = useWaConversas(); const nomeDe = useNomeConversa(); const { conectado } = useConexaoWa();
   const [ativa, setAtiva] = useState<string | null>(sp.get("c")); const [aberto, setAberto] = useState(!!sp.get("c"));
-  const [q, setQ] = useState(""); const [filtro, setFiltro] = useState<Filtro>("todas"); const [verEnviadas, setVerEnviadas] = useState(false);
+  const [q, setQ] = useState(""); const [filtro, setFiltro] = useState<Filtro>("todas"); const [verEnviadas, setVerEnviadas] = useState(false); const [verDisparo, setVerDisparo] = useState(false);
   const [nova, setNova] = useState<{ clienteId?: string; telefone?: string; nome?: string; outroNumero?: boolean } | null>(null); const [modoNova, setModoNova] = useState<"cliente" | "avulso">("cliente"); const [av, setAv] = useState({ fone: "", nome: "", cadastrar: true, clienteId: "" }); const [criando, setCriando] = useState(false); const [ligando, setLigando] = useState(false); const [claudeAberto, setClaudeAberto] = useState(false); const [rascunho, setRascunho] = useState<{ texto: string; n: number; conv: string } | null>(null); const [textoCx, setTextoCx] = useState(""); const [buscaNova, setBuscaNova] = useState(false);
   useEffect(() => { setClaudeAberto(false); }, [ativa]); // trocar de conversa fecha o pedido ao Claude
   // veio de um link do cliente (?cliente=ID): abre a conversa que já existe ou começa uma nova com ele
@@ -58,9 +59,11 @@ function WhatsApp() {
   return (
     <>
       <div className="pg-title"><h2>WhatsApp</h2><span className="muted">Mensagens do WhatsApp do escritório</span>
-        <button className="btn ghost" style={{ marginLeft: "auto" }} aria-expanded={verEnviadas} title="Ver as mensagens que uma pessoa da equipe enviou, da mais recente para a mais antiga" onClick={() => setVerEnviadas(!verEnviadas)}>{verEnviadas ? "Fechar enviadas" : "Enviadas por…"}</button>
+        {titular && <button className="btn ghost" style={{ marginLeft: "auto" }} aria-expanded={verDisparo} title="Enviar um aviso para todos os clientes, um por vez, com intervalo" onClick={() => setVerDisparo(!verDisparo)}>Aviso a todos</button>}
+        <button className="btn ghost" style={titular ? undefined : { marginLeft: "auto" }} aria-expanded={verEnviadas} title="Ver as mensagens que uma pessoa da equipe enviou, da mais recente para a mais antiga" onClick={() => setVerEnviadas(!verEnviadas)}>{verEnviadas ? "Fechar enviadas" : "Enviadas por…"}</button>
         <button className="btn" onClick={() => { setBuscaNova(!buscaNova); }}>{buscaNova ? "Cancelar" : "+ Nova conversa"}</button></div>
       <PainelConexao compacto />
+      {verDisparo && <DisparoWa onFechar={() => setVerDisparo(false)} />}
       {verEnviadas && <EnviadasPor onAbrir={(id) => { setAtiva(id); setNova(null); setAberto(true); }} />}
       {buscaNova && <div className="panel" style={{ padding: 12, marginBottom: 10, display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="seg" role="tablist" style={{ alignSelf: "flex-start" }}>

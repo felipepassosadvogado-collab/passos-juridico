@@ -1,7 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { gravarMensagem, guardarEstado, statusWa } from "@/lib/whatsappDb";
+import { enviarTextoNaConversa, gravarMensagem, guardarEstado, statusWa } from "@/lib/whatsappDb";
+import { lerMensagem } from "@/lib/whatsapp";
+import { PEDIDO_SAIR } from "@/lib/disparo";
 import { rodarAgente } from "@/lib/agente";
 import { medir } from "@/lib/operacao";
 
@@ -28,6 +30,17 @@ export async function POST(req: Request) {
 async function mensagem(adm: Adm, d: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const g = await gravarMensagem(adm, d); if (!g) return;
   const { conv, msgId, waId, deMim } = g;
+  // cliente respondeu SAIR a um aviso em massa: não recebe mais avisos em massa (o atendimento normal continua)
+  if (!deMim && PEDIDO_SAIR.test(lerMensagem(d.message).texto || "")) {
+    after(async () => {
+      if (conv.cliente_id) {
+        await adm.from("clientes").update({ nao_receber_avisos: true }).eq("id", conv.cliente_id);
+        await adm.from("wa_disparo_itens").update({ status: "pulado", erro: "pediu para não receber avisos" }).eq("cliente_id", conv.cliente_id).eq("status", "pendente");
+      }
+      await enviarTextoNaConversa(adm, conv, "Pronto, você não vai mais receber avisos gerais do escritório por aqui. Assuntos do seu processo continuam normalmente. Se precisar, é só chamar.", { agente: true }).catch(() => {});
+    });
+    return;
+  }
   if (!deMim) after(() => medir("whatsapp.agente", () => rodarAgente(adm, conv.id, msgId), { conversa: conv.id }).catch(() => { /* já registrado no log */ }));
   else if (waId) after(async () => {
     // mensagem enviada pelo celular / WhatsApp Web (não pelo sistema): a equipe assumiu, o agente fica quieto por 12 horas

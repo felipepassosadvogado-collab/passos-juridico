@@ -1,0 +1,121 @@
+// Aviso para todos os clientes pelo WhatsApp (só o titular).
+//  POST {acao:"criar", ...}            monta a lista e começa
+//  POST {acao:"pausar"|"retomar"|"cancelar", id}
+//  POST {acao:"variacoes", texto}      o Claude escreve 2 variações do texto (mesmo conteúdo, palavras diferentes)
+//  GET                                 envia a próxima mensagem dos disparos ativos, se já for a hora (o sistema aberto
+//                                      chama a cada ~30 s; um envio por vez, com o intervalo escolhido)
+import { NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase/server";
+import { membroDaRota, erro } from "@/lib/rota";
+import { medir } from "@/lib/operacao";
+import { configurado, INSTANCIA, evo, chaveFone } from "@/lib/whatsapp";
+import { conversaDe, enviarTextoNaConversa } from "@/lib/whatsappDb";
+import { dentroDoHorario, diaBR, montarLista, montarTexto, proximoEnvio } from "@/lib/disparo";
+import { pedirJson, MODELO } from "@/lib/claude";
+
+export const preferredRegion = "gru1";
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+type Adm = Awaited<ReturnType<typeof supabaseAdmin>>;
+type Disparo = { id: string; titulo: string; textos: string[]; intervalo_min: number; limite_dia: number; hora_ini: number; hora_fim: number; status: string; prox_em: string; criado_por: string | null };
+
+async function todos<T>(q: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const out: T[] = []; for (let de = 0; ; de += 1000) { const { data, error } = await q(de, de + 999); if (error) throw new Error(error.message); out.push(...(data || [])); if (!data || data.length < 1000) break; } return out;
+}
+
+export async function POST(req: Request) {
+  const m = await membroDaRota(); if (!m) return erro("Entre no sistema de novo.", 401);
+  if (m.perfil.papel !== "titular") return erro("Só o titular pode enviar avisos para todos os clientes.", 403);
+  const adm = await supabaseAdmin();
+  const b = await req.json().catch(() => ({})) as Record<string, unknown>;
+  if (b.acao === "variacoes") return medir("whatsapp.disparo.variacoes", async () => {
+    const texto = String(b.texto || "").slice(0, 3000);
+    const r = await pedirJson<{ variacoes?: string[] }>([{ type: "text", text: `Reescreva a mensagem de WhatsApp abaixo de 2 jeitos diferentes, para um escritório de advocacia avisar seus clientes (aposentados e pensionistas). Mantenha EXATAMENTE as mesmas informações, o mesmo tom, os mesmos números de telefone, o marcador {nome} e a frase final sobre responder SAIR; mude a ordem das frases e as palavras, para as mensagens não ficarem idênticas. Linguagem simples. Responda só com JSON: {"variacoes": ["...", "..."]}\n\nMENSAGEM:\n${texto}` }], 3000, MODELO);
+    return NextResponse.json({ variacoes: (r.variacoes || []).filter((x) => typeof x === "string" && x.includes("{nome}")).slice(0, 2) });
+  });
+  if (b.acao === "criar") {
+    const textos = (Array.isArray(b.textos) ? b.textos : []).map(String).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    if (!textos.length) return erro("Escreva o texto do aviso.");
+    const intervalo = [1, 3, 5].includes(Number(b.intervalo)) ? Number(b.intervalo) : 3;
+    const limite = Math.min(400, Math.max(10, Number(b.limite) || 120));
+    const clientes = await todos<{ id: string; nome: string; telefone: string | null; nao_receber_avisos?: boolean }>((de, ate) => adm.from("clientes").select("id,nome,telefone,nao_receber_avisos").range(de, ate));
+    let base = clientes;
+    if (b.publico === "com_processo") {
+      const comProc = new Set((await todos<{ cliente_id: string | null }>((de, ate) => adm.from("processos").select("cliente_id").not("cliente_id", "is", null).range(de, ate))).map((p) => p.cliente_id));
+      base = clientes.filter((c) => comProc.has(c.id));
+    }
+    const conv = await todos<{ telefone: string | null }>((de, ate) => adm.from("wa_conversas").select("telefone").not("telefone", "is", null).range(de, ate));
+    const lista = montarLista(base, new Set(conv.map((c) => chaveFone(c.telefone || ""))), chaveFone);
+    if (!lista.length) return erro("Nenhum cliente com telefone para avisar.");
+    const { data: d, error } = await adm.from("wa_disparos").insert({ titulo: String(b.titulo || "Aviso aos clientes").slice(0, 120), textos, intervalo_min: intervalo, limite_dia: limite, criado_por: m.user.id, prox_em: dentroDoHorario(new Date()).toISOString() }).select().single();
+    if (error || !d) return erro(/wa_disparos/.test(error?.message || "") ? "Falta rodar a etapa 0034 (0034_disparos.sql) no Supabase." : error?.message || "erro", 500);
+    for (let i = 0; i < lista.length; i += 500) {
+      const r = await adm.from("wa_disparo_itens").insert(lista.slice(i, i + 500).map((x, j) => ({ disparo_id: d.id, ordem: i + j, cliente_id: x.cliente_id, nome: x.nome, telefone: x.telefone })));
+      if (r.error) { await adm.from("wa_disparos").delete().eq("id", d.id); return erro(r.error.message, 500); }
+    }
+    return NextResponse.json({ id: d.id, total: lista.length });
+  }
+  const id = String(b.id || ""); if (!id) return erro("Disparo não informado.");
+  if (b.acao === "pausar") await adm.from("wa_disparos").update({ status: "pausado", motivo_pausa: "Pausado pelo titular." }).eq("id", id).eq("status", "ativo");
+  else if (b.acao === "retomar") await adm.from("wa_disparos").update({ status: "ativo", motivo_pausa: null, prox_em: dentroDoHorario(new Date(Date.now() + 30e3)).toISOString() }).eq("id", id).eq("status", "pausado");
+  else if (b.acao === "cancelar") { await adm.from("wa_disparos").update({ status: "cancelado" }).eq("id", id).in("status", ["ativo", "pausado"]); await adm.from("wa_disparo_itens").update({ status: "pulado", erro: "disparo cancelado" }).eq("disparo_id", id).eq("status", "pendente"); }
+  else return erro("Ação desconhecida.");
+  return NextResponse.json({ ok: true });
+}
+
+/** envia a próxima mensagem de cada disparo ativo que já esteja na hora */
+export async function GET() {
+  const m = await membroDaRota(); if (!m) return erro("Entre no sistema de novo.", 401);
+  if (!configurado()) return NextResponse.json({ ok: false });
+  const adm = await supabaseAdmin();
+  const agora = new Date();
+  const { data: ds, error } = await adm.from("wa_disparos").select("*").eq("status", "ativo").lte("prox_em", agora.toISOString());
+  if (error || !ds?.length) return NextResponse.json({ enviados: 0 });
+  let enviados = 0;
+  for (const d of ds as Disparo[]) { if (await passo(adm, d, agora)) enviados++; }
+  return NextResponse.json({ enviados });
+}
+
+async function passo(adm: Adm, d: Disparo, agora: Date) {
+  const pausa = (motivo: string) => adm.from("wa_disparos").update({ status: "pausado", motivo_pausa: motivo }).eq("id", d.id);
+  const adiar = (quando: Date) => adm.from("wa_disparos").update({ prox_em: quando.toISOString() }).eq("id", d.id).eq("prox_em", d.prox_em);
+  // fora do horário: só empurra
+  const certo = dentroDoHorario(agora, d.hora_ini, d.hora_fim); if (certo.getTime() !== agora.getTime()) { await adiar(certo); return false; }
+  // trava: quem conseguir mudar o prox_em leva este passo (dois computadores abertos não enviam em dobro)
+  const { data: trava } = await adm.from("wa_disparos").update({ prox_em: new Date(agora.getTime() + 90e3).toISOString() }).eq("id", d.id).eq("prox_em", d.prox_em).select("id");
+  if (!trava?.length) return false;
+  // limite do dia
+  const hoje = diaBR(agora);
+  const { count } = await adm.from("wa_disparo_itens").select("id", { count: "exact", head: true }).eq("disparo_id", d.id).eq("status", "enviado").gte("enviado_em", hoje + "T03:00:00Z");
+  if ((count || 0) >= d.limite_dia) { await adm.from("wa_disparos").update({ prox_em: dentroDoHorario(new Date(Date.parse(hoje + "T03:00:00Z") + 24 * 3600e3), d.hora_ini, d.hora_fim).toISOString() }).eq("id", d.id); return false; }
+  // WhatsApp conectado?
+  try { const r = await evo<{ instance?: { state?: string } }>(`/instance/connectionState/${INSTANCIA()}`); if (r?.instance?.state !== "open") { await pausa("WhatsApp desconectado: reconecte e clique em Retomar."); return false; } }
+  catch { await pausa("O servidor do WhatsApp não respondeu: confira a conexão e clique em Retomar."); return false; }
+  // próximo da fila
+  const { data: it } = await adm.from("wa_disparo_itens").select("*").eq("disparo_id", d.id).eq("status", "pendente").order("ordem").limit(1);
+  const item = it?.[0] as { id: string; nome: string | null; telefone: string; cliente_id: string | null } | undefined;
+  if (!item) { await adm.from("wa_disparos").update({ status: "concluido" }).eq("id", d.id); return false; }
+  // quem pediu para sair depois que a lista foi montada
+  if (item.cliente_id) { const { data: c } = await adm.from("clientes").select("nao_receber_avisos").eq("id", item.cliente_id).maybeSingle(); if (c?.nao_receber_avisos) { await adm.from("wa_disparo_itens").update({ status: "pulado", erro: "pediu para não receber avisos" }).eq("id", item.id); await adiar(new Date(agora.getTime() + 5e3)); return false; } }
+  await adm.from("wa_disparo_itens").update({ status: "enviando" }).eq("id", item.id);
+  try {
+    const num = item.telefone.length <= 11 ? "55" + item.telefone : item.telefone;
+    const w = await evo<{ exists?: boolean; jid?: string }[]>(`/chat/whatsappNumbers/${INSTANCIA()}`, "POST", { numbers: [num] });
+    const ok = Array.isArray(w) ? w.find((x) => x.exists) : undefined;
+    if (!ok?.jid) { await adm.from("wa_disparo_itens").update({ status: "sem_whatsapp", erro: "número sem WhatsApp" }).eq("id", item.id); await adm.from("wa_disparos").update({ prox_em: new Date(agora.getTime() + 20e3).toISOString() }).eq("id", d.id); return false; }
+    const conv = await conversaDe(adm, ok.jid, ok.jid.replace(/@.*/, ""), null);
+    if (!conv) throw new Error("não consegui abrir a conversa");
+    const v = Math.floor(Math.random() * d.textos.length);
+    await enviarTextoNaConversa(adm, conv, montarTexto(d.textos[v], item.nome), { por: d.criado_por });
+    await adm.from("wa_disparo_itens").update({ status: "enviado", enviado_em: new Date().toISOString(), variacao: v, erro: null }).eq("id", item.id);
+    await adm.from("wa_disparos").update({ prox_em: proximoEnvio(new Date(), d.intervalo_min, d.hora_ini, d.hora_fim).toISOString() }).eq("id", d.id);
+    return true;
+  } catch (e) {
+    await adm.from("wa_disparo_itens").update({ status: "falhou", erro: (e as Error).message.slice(0, 200) }).eq("id", item.id);
+    // 3 falhas seguidas: pausa (pode ser bloqueio ou conexão caindo)
+    const { data: ult } = await adm.from("wa_disparo_itens").select("status").eq("disparo_id", d.id).in("status", ["enviado", "falhou"]).order("ordem", { ascending: false }).limit(3);
+    if ((ult || []).length === 3 && ult!.every((x: { status: string }) => x.status === "falhou")) await pausa("3 envios seguidos falharam: confira o WhatsApp do escritório antes de retomar.");
+    else await adm.from("wa_disparos").update({ prox_em: proximoEnvio(new Date(), d.intervalo_min, d.hora_ini, d.hora_fim).toISOString() }).eq("id", d.id);
+    return false;
+  }
+}

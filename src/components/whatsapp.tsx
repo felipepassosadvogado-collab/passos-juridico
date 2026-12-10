@@ -244,7 +244,10 @@ export function useBatimentoWa() {
     const sinc = () => { if (document.visibilityState === "visible") fetch("/api/whatsapp/sincronizar").catch(() => {}); };
     const t0 = setTimeout(bate, 20000); const t = setInterval(bate, 10 * 60e3);
     const s0 = setTimeout(sinc, 5000); const s1 = setInterval(sinc, 60e3);
-    return () => { clearTimeout(t0); clearInterval(t); clearTimeout(s0); clearInterval(s1); };
+    // aviso em massa: a cada 30 s pergunta se já é hora da próxima mensagem (o servidor decide e envia uma por vez)
+    const dsp = () => { if (document.visibilityState === "visible") fetch("/api/whatsapp/disparo").catch(() => {}); };
+    const d1 = setInterval(dsp, 30e3);
+    return () => { clearTimeout(t0); clearInterval(t); clearTimeout(s0); clearInterval(s1); clearInterval(d1); };
   }, []);
 }
 
