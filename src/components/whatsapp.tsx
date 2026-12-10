@@ -10,7 +10,7 @@ import { Cronometro } from "./carregando";
 
 export type WaConversa = { id: string; jid: string; telefone: string | null; nome: string | null; cliente_id: string | null; ultima_em: string; ultima_texto: string | null; nao_lidas: number; arquivada: boolean;
   atendimento?: "agente" | "equipe"; equipe_ate?: string | null; aguardando_equipe?: boolean; resumo?: string | null; rascunho?: string | null; rascunho_em?: string | null; saudado_em?: string | null };
-export type WaMensagem = { id: string; conversa_id: string; wa_id: string | null; de_mim: boolean; texto: string | null; tipo: string; anexo: string | null; anexo_nome: string | null; anexo_mime: string | null; status: string | null; enviado_por: string | null; agente?: boolean; em: string };
+export type WaMensagem = { id: string; conversa_id: string; wa_id: string | null; de_mim: boolean; texto: string | null; tipo: string; anexo: string | null; anexo_nome: string | null; anexo_mime: string | null; status: string | null; enviado_por: string | null; agente?: boolean; bruto?: { disparo?: string } | null; em: string };
 
 // ───── conversas: uma só cópia para o menu e para a tela ─────
 type SB = ReturnType<typeof useDados>["sb"];
@@ -339,7 +339,7 @@ export function FioWa({ msgs, carregando, temMais, maisCarregando, onAnteriores,
         const s = m.de_mim ? SINAL[m.status || "enviada"] : null;
         return [sep && <div key={"d" + m.id} className="chat-dia">{d === hoje ? "Hoje" : dataHoraBR(m.em).slice(0, 10)}</div>,
           <div key={m.id} className={"msg" + (m.de_mim ? " meu" : "")}><div className="bolha">
-            {m.de_mim && <div className="mquem">{m.agente ? "🤖 Assistente" + (m.enviado_por ? " · enviado por " + nome(m.enviado_por).split(" ")[0] : "") : m.enviado_por ? nome(m.enviado_por).split(" ")[0] : "Celular / Atende Direito"}</div>}
+            {m.de_mim && <div className="mquem">{m.bruto?.disparo ? "📢 Aviso geral (enviado a todos os clientes)" : m.agente ? "🤖 Assistente" + (m.enviado_por ? " · enviado por " + nome(m.enviado_por).split(" ")[0] : "") : m.enviado_por ? nome(m.enviado_por).split(" ")[0] : "Celular / Atende Direito"}</div>}
             {m.tipo === "audio" && <PlayerAudio msgId={m.id} />}
             {m.tipo !== "texto" && m.tipo !== "audio" && <button className="reflink" disabled={abrindo === m.id} onClick={() => abrir(m)}>{abrindo === m.id ? "Abrindo…" : (m.anexo_nome && m.tipo === "documento" ? "📄 " + m.anexo_nome : ROT_TIPO[m.tipo] || "Ver")}</button>}
             {m.texto && <div className="mtexto">{m.texto}</div>}

@@ -154,7 +154,7 @@ function EnviadasPor({ onAbrir }: { onAbrir: (conversaId: string) => void }) {
   const [ms, setMs] = useState<Enviada[] | null>(null); const [fim, setFim] = useState(false); const [extra, setExtra] = useState<Map<string, WaConversa>>(new Map());
   const POR = 30;
   const buscar = async (de: number) => {
-    const r = await sb.from("wa_mensagens").select("id,conversa_id,texto,tipo,anexo_nome,em,agente").eq("enviado_por", pessoa).eq("de_mim", true).order("em", { ascending: false }).range(de, de + POR - 1);
+    const r = await sb.from("wa_mensagens").select("id,conversa_id,texto,tipo,anexo_nome,em,agente").eq("enviado_por", pessoa).eq("de_mim", true).is("bruto->>disparo", null).order("em", { ascending: false }).range(de, de + POR - 1);
     if (r.error) { aviso(msgErro(r.error)); return; }
     const novas = (r.data || []) as Enviada[]; setFim(novas.length < POR); setMs((v) => (de ? [...(v || []), ...novas] : novas));
     // conversas que ainda não estão na lista carregada (lista vem paginada)
@@ -172,7 +172,7 @@ function EnviadasPor({ onAbrir }: { onAbrir: (conversaId: string) => void }) {
     try {
       const { ini, fim: ate } = limitesISO(lim.de, lim.ate); const todas: MsgEnviada[] = [];
       for (let de = 0; ; de += 1000) {
-        const r = await sb.from("wa_mensagens").select("id,conversa_id,texto,tipo,anexo_nome,em,agente").eq("enviado_por", pessoa).eq("de_mim", true).gte("em", ini).lte("em", ate).order("em", { ascending: false }).range(de, de + 999);
+        const r = await sb.from("wa_mensagens").select("id,conversa_id,texto,tipo,anexo_nome,em,agente").eq("enviado_por", pessoa).eq("de_mim", true).is("bruto->>disparo", null).gte("em", ini).lte("em", ate).order("em", { ascending: false }).range(de, de + 999);
         if (r.error) throw r.error; todas.push(...((r.data || []) as MsgEnviada[])); if ((r.data || []).length < 1000) break;
       }
       const convs = new Map<string, WaConversa>([...lista, ...extra.values()].map((c) => [c.id, c]));

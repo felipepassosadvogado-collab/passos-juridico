@@ -4,7 +4,7 @@
 //  POST {acao:"variacoes", texto}      o Claude escreve 2 variações do texto (mesmo conteúdo, palavras diferentes)
 //  GET                                 envia a próxima mensagem dos disparos ativos, se já for a hora (o sistema aberto
 //                                      chama a cada ~30 s; um envio por vez, com o intervalo escolhido)
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { membroDaRota, erro } from "@/lib/rota";
 import { medir } from "@/lib/operacao";
@@ -105,8 +105,24 @@ async function passo(adm: Adm, d: Disparo, agora: Date) {
     if (!ok?.jid) { await adm.from("wa_disparo_itens").update({ status: "sem_whatsapp", erro: "número sem WhatsApp" }).eq("id", item.id); await adm.from("wa_disparos").update({ prox_em: new Date(agora.getTime() + 20e3).toISOString() }).eq("id", d.id); return false; }
     const conv = await conversaDe(adm, ok.jid, ok.jid.replace(/@.*/, ""), null);
     if (!conv) throw new Error("não consegui abrir a conversa");
-    const v = Math.floor(Math.random() * d.textos.length);
-    await enviarTextoNaConversa(adm, conv, montarTexto(d.textos[v], item.nome), { por: d.criado_por });
+    // conversa esperando a equipe ou com mensagem não lida: não manda aviso geral por cima — vai para o fim da fila (uma vez)
+    if ((conv.aguardando_equipe || conv.nao_lidas > 0) && (item as { erro?: string | null }).erro !== "adiado") {
+      await adm.from("wa_disparo_itens").update({ status: "pendente", ordem: (item as unknown as { ordem: number }).ordem + 1_000_000, erro: "adiado" }).eq("id", item.id);
+      await adm.from("wa_disparos").update({ prox_em: new Date(agora.getTime() + 5e3).toISOString() }).eq("id", d.id); return false;
+    }
+    // a caixa de conversas não muda: quem já conversa fica no mesmo lugar; quem nunca conversou fica arquivado até responder
+    const { count: jaTem } = await adm.from("wa_mensagens").select("id", { count: "exact", head: true }).eq("conversa_id", conv.id);
+    const antes = jaTem ? { ultima_em: conv.ultima_em, ultima_texto: conv.ultima_texto, arquivada: conv.arquivada } : null;
+    const v = Math.floor(Math.random() * d.textos.length); const texto = montarTexto(d.textos[v], item.nome);
+    const enviadoEm = new Date().toISOString();
+    await enviarTextoNaConversa(adm, conv, texto, { por: d.criado_por, semSubir: true, bruto: { disparo: d.id } });
+    const arrumar = async () => {
+      // o "eco" da mensagem enviada pode ter subido a conversa: volta como estava, se o cliente não respondeu nesse meio-tempo
+      const { count: resp } = await adm.from("wa_mensagens").select("id", { count: "exact", head: true }).eq("conversa_id", conv.id).eq("de_mim", false).gte("em", enviadoEm);
+      if (resp) return;
+      await adm.from("wa_conversas").update(antes || { ultima_em: "2000-01-01T00:00:00Z", ultima_texto: texto.slice(0, 200), arquivada: true }).eq("id", conv.id);
+    };
+    await arrumar(); after(async () => { await new Promise((ok) => setTimeout(ok, 8000)); await arrumar(); });
     await adm.from("wa_disparo_itens").update({ status: "enviado", enviado_em: new Date().toISOString(), variacao: v, erro: null }).eq("id", item.id);
     await adm.from("wa_disparos").update({ prox_em: proximoEnvio(new Date(), d.intervalo_min, d.hora_ini, d.hora_fim).toISOString() }).eq("id", d.id);
     return true;

@@ -64,14 +64,14 @@ export async function clientePorFone(adm: Adm, tel: string): Promise<string | nu
 
 
 /** envia um texto numa conversa e grava a mensagem (usado pelo agente) */
-export async function enviarTextoNaConversa(adm: Adm, conv: { id: string; jid: string; telefone: string | null }, texto: string, op: { agente?: boolean; por?: string | null } = {}) {
+export async function enviarTextoNaConversa(adm: Adm, conv: { id: string; jid: string; telefone: string | null }, texto: string, op: { agente?: boolean; por?: string | null; semSubir?: boolean; bruto?: Record<string, unknown> } = {}) {
   const { INSTANCIA, evo, destinoWa } = await import("./whatsapp");
   const numero = destinoWa(conv);
   if (!numero) throw new Error("Contato sem telefone nem identificador do WhatsApp.");
   const r = await evo<{ key?: { id?: string } }>(`/message/sendText/${INSTANCIA()}`, "POST", { number: numero, text: texto });
   const em = new Date().toISOString();
-  const { data } = await adm.from("wa_mensagens").upsert({ conversa_id: conv.id, wa_id: r?.key?.id || null, de_mim: true, texto, tipo: "texto", status: "enviada", enviado_por: op.por || null, agente: !!op.agente, bruto: { key: r?.key || null }, em }, { onConflict: "wa_id" }).select().single();
-  await adm.from("wa_conversas").update({ ultima_em: em, ultima_texto: texto.slice(0, 200) }).eq("id", conv.id);
+  const { data } = await adm.from("wa_mensagens").upsert({ conversa_id: conv.id, wa_id: r?.key?.id || null, de_mim: true, texto, tipo: "texto", status: "enviada", enviado_por: op.por || null, agente: !!op.agente, bruto: { key: r?.key || null, ...(op.bruto || {}) }, em }, { onConflict: "wa_id" }).select().single();
+  if (!op.semSubir) await adm.from("wa_conversas").update({ ultima_em: em, ultima_texto: texto.slice(0, 200) }).eq("id", conv.id); // aviso em massa não sobe a conversa na lista
   return data;
 }
 

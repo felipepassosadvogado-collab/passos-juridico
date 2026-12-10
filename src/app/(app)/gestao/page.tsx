@@ -181,7 +181,7 @@ export default function Gestao() {
         const desde = new Date(Date.parse(ini) - 180 * 86400e3).toISOString(); // envios anteriores: para saber se é 1ª rodada ou peça refeita
         const [{ data: pubs }, { data: msgs }, { data: envs }] = await Promise.all([
           sb.from("publicacoes").select("concluida_em").eq("concluida_por", pessoa).gte("concluida_em", ini).lte("concluida_em", fim).limit(5000),
-          sb.from("wa_mensagens").select("em").eq("enviado_por", pessoa).eq("de_mim", true).gte("em", ini).lte("em", fim).limit(5000),
+          sb.from("wa_mensagens").select("em").eq("enviado_por", pessoa).eq("de_mim", true).is("bruto->>disparo", null).gte("em", ini).lte("em", fim).limit(5000),
           sb.from("eventos").select("tarefa_id,em").eq("tipo", "correcao_enviada").eq("por", pessoa).gte("em", desde).lte("em", fim).limit(10000),
         ]);
         const ativ = [
