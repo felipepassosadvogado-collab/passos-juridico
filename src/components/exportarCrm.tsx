@@ -32,14 +32,14 @@ const numBR = (s: string) => Number(s.replace(/[^\d,]/g, "").replace(",", "."));
 const rotFase = (f: string) => f || "A classificar";
 
 export function ExportarCrm({ onFechar, banco, resp }: { onFechar: () => void; banco: string; resp: string }) {
-  const d = useDados(); const { processos, casos, tarefas, sb, nome, eu, aviso } = d; const ops = useOpcoesEquipe();
+  const d = useDados(); const { processos, casos, tarefas, clientes, sb, nome, eu, aviso } = d; const ops = useOpcoesEquipe();
   const TODAS_FASES = ["", ...useColunas().fases];
   const [extra, setExtra] = useState<{ pubs: PubMin[]; eventos: EventoMin[] } | null>(null); const [erro, setErro] = useState("");
   const [atalho, setAtalho] = useState("tudo"); const [de, setDe] = useState(""); const [ate, setAte] = useState("");
   const [fases, setFases] = useState<string[]>(TODAS_FASES.filter((f) => f !== "Encerrado"));
   const [F, setF] = useState({ banco, resp, justica: "" as FiltrosCrm["justica"] });
   const [metas, setMetas] = useState("10.000; 30.000; 50.000; 100.000"); const [exito, setExito] = useState("100"); const [anexo, setAnexo] = useState(true);
-  const [gerando, setGerando] = useState(false);
+  const [gerando, setGerando] = useState(false); const [semMoral, setSemMoral] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -55,10 +55,11 @@ export function ExportarCrm({ onFechar, banco, resp }: { onFechar: () => void; b
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const bancos = useMemo(() => [...new Set([...processos.values()].map((p) => bancoCurto(p.banco)))].filter((x) => x && x !== "—").sort(), [processos]);
-  const filtros: FiltrosCrm = { de, ate, fases: fases.length === TODAS_FASES.length ? [] : fases, incluirEncerrados: fases.includes("Encerrado"), banco: F.banco, responsavel: F.resp, justica: F.justica };
+  const filtros: FiltrosCrm = { de, ate, fases: fases.length === TODAS_FASES.length ? [] : fases, incluirEncerrados: fases.includes("Encerrado"), banco: F.banco, responsavel: F.resp, justica: F.justica, semDanoMoral: semMoral };
   const padrao = pctPadrao(d.config);
-  const rel = useMemo(() => extra ? montarRelatorioCrm({ processos: [...processos.values()], casos: [...casos.values()], tarefas: [...tarefas.values()], pubs: extra.pubs, eventos: extra.eventos, filtros, pctPadrao: padrao, nome: (id) => (id ? nome(id) : "Sem responsável"), bancoCurto: (b) => bancoCurto(b) }) : null,
-    [extra, de, ate, fases, F, processos, casos, tarefas, padrao]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rel = useMemo(() => extra ? montarRelatorioCrm({ processos: [...processos.values()], casos: [...casos.values()], tarefas: [...tarefas.values()], pubs: extra.pubs, eventos: extra.eventos, filtros, pctPadrao: padrao, nome: (id) => (id ? nome(id) : "Sem responsável"), bancoCurto: (b) => bancoCurto(b),
+    kitContratos: (id) => (clientes.get(id)?.kit?.contratos || []).filter((c) => c.numero.trim() || c.parcela.trim()).length }) : null,
+    [extra, de, ate, fases, F, processos, casos, tarefas, clientes, padrao, semMoral]); // eslint-disable-line react-hooks/exhaustive-deps
   const listaMetas = metas.split(/[;\n]/).map(numBR).filter((x) => x > 0).slice(0, 8);
   const ex = Math.min(100, Math.max(1, numBR(exito) || 100)) / 100;
   const plan = rel ? mediaPlanejamento(rel) : null;
@@ -66,22 +67,23 @@ export function ExportarCrm({ onFechar, banco, resp }: { onFechar: () => void; b
   const descricao = () => {
     const per = de || ate ? `Iniciais protocoladas ${de && ate ? `de ${dataBR(de)} a ${dataBR(ate)}` : de ? `a partir de ${dataBR(de)}` : `até ${dataBR(ate)}`}` : "Todos os processos (qualquer data de protocolo)";
     const fs = fases.length === TODAS_FASES.length ? "todas as fases" : fases.length === TODAS_FASES.length - 1 && !fases.includes("Encerrado") ? "todas as fases, exceto encerrados" : fases.map(rotFase).join(", ");
-    return [per, "Fases: " + fs, `Réu: ${F.banco || "todos"} · Responsável: ${F.resp ? nome(F.resp) : "todos"} · Justiça: ${F.justica === "jf" ? "Federal" : F.justica === "tjsc" ? "Estadual (TJSC)" : "todas"}`];
+    const sm = semMoral ? ["Cenário SEM DANO MORAL: valor da causa dos processos em andamento sem o dano moral pedido (R$ 10 mil para 1 ou 2 contratos, + R$ 5 mil por contrato a partir do 3º); só a repetição em dobro"] : [];
+    return [per, "Fases: " + fs, ...sm, `Réu: ${F.banco || "todos"} · Responsável: ${F.resp ? nome(F.resp) : "todos"} · Justiça: ${F.justica === "jf" ? "Federal" : F.justica === "tjsc" ? "Estadual (TJSC)" : "todas"}`];
   };
   const gerarPdf = async () => {
     if (!rel) return; setGerando(true);
     try {
       const bytes = await pdfRelatorioCrm(rel, { emitidoPor: nome(eu.id), descricaoFiltros: descricao(), metas: listaMetas, exito: ex, anexo });
-      baixar(`relatorio-gestao-crm-${hojeSP()}.pdf`, new Blob([bytes as BlobPart], { type: "application/pdf" }), "application/pdf");
+      baixar(`relatorio-gestao-crm${semMoral ? "-sem-dano-moral" : ""}-${hojeSP()}.pdf`, new Blob([bytes as BlobPart], { type: "application/pdf" }), "application/pdf");
     } catch (e) { aviso("Não consegui gerar o PDF: " + ((e as Error).message || "erro")); }
     finally { setGerando(false); }
   };
   const gerarCsv = () => {
     if (!rel) return; const esc = (x: unknown) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
-    const cab = ["Cliente", "Processo", "Réu", "Fase", "Responsável", "Justiça", "Protocolo da inicial", "Fonte da data", "Valor da causa (R$)", "Honorários (%)", "Honorários (R$)", "Valor calculado no cumprimento"];
-    const ls = rel.linhas.map((l) => [nomeBonito(l.cliente), l.mascara, l.banco, l.fase || "A classificar", l.responsavel, l.justica === "jf" ? "Federal" : "Estadual", l.protocolo ? (l.protocolo.precisao === "ano" ? l.protocolo.data.slice(0, 4) : dataBR(l.protocolo.data)) : "", l.protocolo?.fonte || "", l.valor ? moeda(l.valor) : "", l.valor ? String(l.pct).replace(".", ",") : "", l.valor ? moeda(l.hon) : "", l.calculado ? "sim" : ""]);
+    const cab = ["Cliente", "Processo", "Réu", "Fase", "Responsável", "Justiça", "Protocolo da inicial", "Fonte da data", "Valor da causa (R$)", "Honorários (%)", "Honorários (R$)", "Valor calculado no cumprimento", ...(semMoral ? ["Valor da causa original (R$)", "Dano moral descontado (R$)", "Contratos considerados"] : [])];
+    const ls = rel.linhas.map((l) => [nomeBonito(l.cliente), l.mascara, l.banco, l.fase || "A classificar", l.responsavel, l.justica === "jf" ? "Federal" : "Estadual", l.protocolo ? (l.protocolo.precisao === "ano" ? l.protocolo.data.slice(0, 4) : dataBR(l.protocolo.data)) : "", l.protocolo?.fonte || "", l.valor ? moeda(l.valor) : "", l.valor ? String(l.pct).replace(".", ",") : "", l.valor ? moeda(l.hon) : "", l.calculado ? "sim" : "", ...(semMoral ? [l.valorOriginal ? moeda(l.valorOriginal) : "", l.moralDescontado ? moeda(l.moralDescontado) : "", l.contratos ? l.contratos + (l.contratosEstimado ? " (sem contagem, assumido 1)" : "") : ""] : [])]);
     const linhas = [cab, ...ls, [], ["TOTAL", "", "", "", "", "", "", "", moeda(rel.total.valor), "", moeda(rel.total.hon), ""]].map((l) => l.map(esc).join(";"));
-    baixar(`crm-processos-${hojeSP()}.csv`, "﻿" + linhas.join("\r\n"), "text/csv;charset=utf-8");
+    baixar(`crm-processos${semMoral ? "-sem-dano-moral" : ""}-${hojeSP()}.csv`, "﻿" + linhas.join("\r\n"), "text/csv;charset=utf-8");
   };
   const mudaAtalho = (k: string) => { setAtalho(k); if (k !== "pers") { const [a, b] = periodo(k); setDe(a); setAte(b); } };
   const alterna = (f: string) => setFases((x) => (x.includes(f) ? x.filter((y) => y !== f) : [...x, f]));
@@ -116,11 +118,13 @@ export function ExportarCrm({ onFechar, banco, resp }: { onFechar: () => void; b
             <label className="f" style={{ flex: 2 }}>Metas de honorários (R$, separe com ;)<input value={metas} onChange={(e) => setMetas(e.target.value)} /></label>
             <label className="f">Taxa de êxito estimada (%)<input inputMode="decimal" value={exito} onChange={(e) => setExito(e.target.value)} /></label>
           </div>
+          <label className="chk"><input type="checkbox" checked={semMoral} onChange={(e) => setSemMoral(e.target.checked)} /> <b>Sem dano moral</b>: recalcular como se o tribunal desse só a repetição em dobro (desconta R$ 10 mil para 1 ou 2 contratos, + R$ 5 mil por contrato a partir do 3º; só processos em andamento)</label>
           <label className="chk"><input type="checkbox" checked={anexo} onChange={(e) => setAnexo(e.target.checked)} /> Incluir a lista de processos no fim do PDF</label>
         </section>
         <aside className="rcrm-prev">
           {!rel ? <div className="muted">Carregando o histórico de publicações e fases…</div> : <>
             <div className="muted s">Prévia com estes filtros</div>
+            {rel.semMoral && <div className="banner" style={{ margin: "6px 0" }}>Sem dano moral: −R$ {moeda(rel.semMoral.descontado)} no valor de {rel.semMoral.processos} processos · −R$ {moeda(rel.semMoral.honPerdidos)} em honorários{rel.semMoral.estimados ? ` · ${rel.semMoral.estimados} sem nº de contratos (assumido 1)` : ""}</div>}
             <div className="rcrm-n"><strong>{rel.total.n}</strong> processos <span className="muted s">({rel.total.comValor} com valor)</span></div>
             <dl>
               <dt>Honorários esperados</dt><dd>R$ {moeda(rel.total.hon)}</dd>

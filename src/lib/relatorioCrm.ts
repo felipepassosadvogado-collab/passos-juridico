@@ -16,7 +16,27 @@ export type FiltrosCrm = {
   de: string; ate: string; // período do protocolo da inicial (AAAA-MM-DD); vazio = sem limite
   fases: string[]; // vazio = todas (exceto encerrados, a menos que incluídos)
   incluirEncerrados: boolean; banco: string; responsavel: string; justica: "" | "jf" | "tjsc";
+  /** cenário "tribunal corta o dano moral": tira do valor da causa dos processos em andamento o dano moral pedido na inicial */
+  semDanoMoral?: boolean;
 };
+
+/**
+ * Dano moral que está embutido no valor da causa das iniciais, para o cenário sem dano moral:
+ * R$ 10.000,00 para 1 ou 2 contratos impugnados; R$ 5.000,00 a mais por contrato a partir do 3º (3 → 15 mil, 4 → 20 mil…).
+ */
+export const danoMoralEmbutido = (contratos: number) => 10000 + 5000 * Math.max(0, contratos - 2);
+
+/** fases em que o valor da causa já é o da condenação (não se desconta o dano moral pedido) */
+const VALOR_JA_JULGADO = (fase: string) => fase === "Cumprimento de sentença" || fase === "Encerrado" || /libera[çc][ãa]o de valores|arquivad/i.test(fase);
+
+/** quantos contratos foram impugnados: kit do cliente, senão o campo "contratos" do atendimento ligado ao processo; null = não se sabe */
+export function contratosDoProcesso(p: Processo, kitContratos: (clienteId: string) => number, casos: Caso[]): number | null {
+  const doCaso = casos.filter((c) => c.processo_numero === p.numero && c.contratos?.trim())
+    .map((c) => c.contratos!.split(/[;,\n/]|\s+e\s+/).map((x) => x.trim()).filter((x) => /\d{4,}/.test(x)).length).filter((n) => n > 0);
+  if (doCaso.length) return Math.max(...doCaso);
+  const k = p.cliente_id ? kitContratos(p.cliente_id) : 0;
+  return k > 0 ? k : null;
+}
 
 export const ANDAMENTO = ["", "Protocolo / citação", "Réplica", "Perícia / instrução", "Sentença", "Recurso", "Petição nos próprios autos"];
 export const CUMPRIMENTO = "Cumprimento de sentença";
@@ -78,7 +98,9 @@ export function agrupar(nome: string, l: { valor: number; hon: number }[]): Grup
   return { nome, n: l.length, comValor: cv.length, valor, hon, media: cv.length ? hon / cv.length : 0, mediana: mediana(hs), min: hs.length ? Math.min(...hs) : 0, max: hs.length ? Math.max(...hs) : 0 };
 }
 
-export type LinhaProc = { numero: string; mascara: string; cliente: string; banco: string; fase: string; responsavel: string; justica: "jf" | "tjsc"; protocolo: Protocolo | null; valor: number; pct: number; hon: number; calculado: boolean };
+export type LinhaProc = { numero: string; mascara: string; cliente: string; banco: string; fase: string; responsavel: string; justica: "jf" | "tjsc"; protocolo: Protocolo | null; valor: number; pct: number; hon: number; calculado: boolean;
+  /** só no cenário sem dano moral: valor da causa original, dano moral descontado e nº de contratos usado (estimado = sem contagem, assumido 1) */
+  valorOriginal?: number; moralDescontado?: number; contratos?: number; contratosEstimado?: boolean };
 export type Pareado = { numero: string; cliente: string; de: number; para: number };
 export type RelatorioCrm = {
   filtros: FiltrosCrm; pctPadrao: number; total: Grupo; andamento: Grupo; cumprimento: Grupo; encerrados: Grupo | null;
@@ -88,6 +110,8 @@ export type RelatorioCrm = {
   cumpr: { calculados: number; pareados: Pareado[]; fatorRealizacao: number | null; tempoMedioMeses: number | null; amostraTempo: number };
   pre: { etapa: string; n: number; hon: number }[];
   linhas: LinhaProc[];
+  /** resumo do cenário sem dano moral (null quando desligado) */
+  semMoral: { processos: number; descontado: number; honPerdidos: number; estimados: number } | null;
 };
 
 const MES = (d: string) => d.slice(0, 7);
@@ -96,6 +120,8 @@ const numBR = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 export function montarRelatorioCrm(o: {
   processos: Processo[]; casos: Caso[]; tarefas: Tarefa[]; pubs: PubMin[]; eventos: EventoMin[];
   filtros: FiltrosCrm; pctPadrao: number; nome: (id: string | null) => string; bancoCurto: (b: string | null) => string;
+  /** nº de contratos do kit de procuração do cliente (0 = sem kit) */
+  kitContratos?: (clienteId: string) => number;
 }): RelatorioCrm {
   const { filtros: F, pctPadrao } = o;
   const prot = datasDeProtocolo(o.processos, o.tarefas, o.casos, o.pubs, o.eventos);
@@ -107,9 +133,14 @@ export function montarRelatorioCrm(o: {
     calc.set(e.processo_numero, m && m.length === 3 ? { de: numBR(m[1]), para: numBR(m[2]) } : { de: null, para: m ? numBR(m[1]) : 0 });
   }
   const linhas: LinhaProc[] = o.processos.map((p) => {
-    const fase = faseCRM(p.fase); const pct = p.honorarios_pct ?? pctPadrao; const valor = p.valor_causa || 0;
+    const fase = faseCRM(p.fase); const pct = p.honorarios_pct ?? pctPadrao; let valor = p.valor_causa || 0;
+    const extra: Partial<LinhaProc> = {};
+    if (F.semDanoMoral && valor > 0 && !VALOR_JA_JULGADO(fase) && !calc.has(p.numero)) {
+      const n = contratosDoProcesso(p, o.kitContratos || (() => 0), o.casos); const dm = Math.min(valor, danoMoralEmbutido(n ?? 1));
+      Object.assign(extra, { valorOriginal: valor, moralDescontado: dm, contratos: n ?? 1, contratosEstimado: n == null }); valor = Math.round((valor - dm) * 100) / 100;
+    }
     return { numero: p.numero, mascara: p.mascara, cliente: nomeBonito(p.cliente_nome || ""), banco: o.bancoCurto(p.banco), fase, responsavel: o.nome(p.responsavel), justica: foroDe(p.numero, p.tribunal),
-      protocolo: prot.get(p.numero) || null, valor, pct, hon: honorarios(valor, pct), calculado: calc.has(p.numero) };
+      protocolo: prot.get(p.numero) || null, valor, pct, hon: honorarios(valor, pct), calculado: calc.has(p.numero), ...extra };
   }).filter((l) => {
     const p = o.processos.find((x) => x.numero === l.numero)!;
     if (l.fase === "Encerrado" && !F.incluirEncerrados && !F.fases.includes("Encerrado")) return false;
@@ -154,6 +185,7 @@ export function montarRelatorioCrm(o: {
     semData: { ano: linhas.filter((l) => l.protocolo?.precisao === "ano").length, aprox: linhas.filter((l) => l.protocolo?.precisao === "aprox").length, nenhuma: linhas.filter((l) => !l.protocolo).length },
     cumpr: { calculados: cumprL.filter((l) => l.calculado).length, pareados, fatorRealizacao: pareados.length && sDe ? sPara / sDe : null, tempoMedioMeses: tempos.length ? tempos.reduce((s, x) => s + x, 0) / tempos.length : null, amostraTempo: tempos.length },
     pre, linhas,
+    semMoral: F.semDanoMoral ? (() => { const l = linhas.filter((x) => x.moralDescontado); return { processos: l.length, descontado: l.reduce((a, x) => a + x.moralDescontado!, 0), honPerdidos: l.reduce((a, x) => a + honorarios(x.valorOriginal, x.pct) - x.hon, 0), estimados: l.filter((x) => x.contratosEstimado).length }; })() : null,
   };
 }
 

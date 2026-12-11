@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datasDeProtocolo, montarRelatorioCrm, noPeriodo, processosParaMeta, type FiltrosCrm } from "./relatorioCrm";
+import { danoMoralEmbutido, datasDeProtocolo, montarRelatorioCrm, noPeriodo, processosParaMeta, type FiltrosCrm } from "./relatorioCrm";
 import type { Caso, Processo, Tarefa } from "./tipos";
 
 const P = (numero: string, fase: string | null, valor: number | null, extra: Partial<Processo> = {}): Processo => ({ numero, mascara: numero, tribunal: null, orgao: null, cidade: null, classe: null, cliente_id: null, cliente_nome: "Cliente " + numero.slice(0, 3), reus: [], banco: "C6", fase, notas: null, responsavel: null, ultima_data: null, ultimo_ato: null, cadastro_manual: false, criado_em: "2026-10-01T12:00:00Z", valor_causa: valor, honorarios_pct: null, ...extra });
@@ -41,4 +41,15 @@ describe("relatório", () => {
   it("filtro de período do protocolo", () => { const m = monta({ de: "2026-10-01", ate: "2026-10-31" }); expect(m.linhas.map((l) => l.fase)).toEqual(["Réplica"]); });
   it("filtro de fase", () => expect(monta({ fases: ["Cumprimento de sentença"] }).total.n).toBe(2));
   it("processos para a meta", () => { expect(processosParaMeta(45000, 4500)).toBe(10); expect(processosParaMeta(45000, 4500, 0.5)).toBe(20); });
+});
+
+describe("cenário sem dano moral", () => {
+  it("10 mil para 1 ou 2 contratos, +5 mil a partir do 3º", () => expect([1, 2, 3, 4].map(danoMoralEmbutido)).toEqual([10000, 10000, 15000, 20000]));
+  const casos = [{ id: "c1", processo_numero: n("3", "2026"), contratos: "0100123456; 0100654321; 0100999999" } as unknown as Caso];
+  const r = montarRelatorioCrm({ processos: procs, casos, tarefas, pubs, eventos, filtros: { ...F, semDanoMoral: true }, pctPadrao: 30, nome: () => "Felipe", bancoCurto: (b) => b || "—" });
+  const l = (num: string) => r.linhas.find((x) => x.numero === num)!;
+  it("desconta pelo nº de contratos do atendimento", () => expect(l(n("3", "2026"))).toMatchObject({ valor: 0, valorOriginal: 15000, moralDescontado: 15000, contratos: 3, contratosEstimado: false }));
+  it("sem contagem assume 1 contrato e não fica negativo", () => expect(l(n("4", "2025"))).toMatchObject({ valor: 0, moralDescontado: 5000, contratosEstimado: true }));
+  it("cumprimento de sentença não muda", () => { expect(l(n("1", "2026")).valor).toBe(10000); expect(l(n("2", "2026")).valor).toBe(20000); });
+  it("resumo", () => expect(r.semMoral).toMatchObject({ processos: 2, descontado: 20000, honPerdidos: 6000, estimados: 1 }));
 });
