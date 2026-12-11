@@ -17,6 +17,7 @@ export type OpcoesPdfCrm = { emitidoPor: string; descricaoFiltros: string[]; met
 
 /** média a usar no planejamento: a dos cumprimentos (valor já calculado) quando a amostra é boa; senão, a dos processos em andamento ajustada pelo fator de realização */
 export function mediaPlanejamento(r: RelatorioCrm): { valor: number; base: string } {
+  if (r.semMoral && r.andamento.comValor) return { valor: r.andamento.media, base: `média dos ${r.andamento.comValor} processos em andamento, só com a repetição em dobro (sem dano moral)` };
   if (r.cumprimento.comValor >= 5) return { valor: r.cumprimento.media, base: `média dos ${r.cumprimento.comValor} cumprimentos de sentença, pelo valor da condenação` };
   if (r.cumprimento.comValor && r.andamento.media && r.cumpr.fatorRealizacao) return { valor: r.andamento.media * r.cumpr.fatorRealizacao, base: `média dos processos em andamento × fator de realização ${n1(r.cumpr.fatorRealizacao * 100)}%` };
   if (r.andamento.comValor) return { valor: r.andamento.media, base: `média dos ${r.andamento.comValor} processos em andamento, pelo valor da causa` };

@@ -118,7 +118,7 @@ export function ExportarCrm({ onFechar, banco, resp }: { onFechar: () => void; b
             <label className="f" style={{ flex: 2 }}>Metas de honorários (R$, separe com ;)<input value={metas} onChange={(e) => setMetas(e.target.value)} /></label>
             <label className="f">Taxa de êxito estimada (%)<input inputMode="decimal" value={exito} onChange={(e) => setExito(e.target.value)} /></label>
           </div>
-          <label className="chk"><input type="checkbox" checked={semMoral} onChange={(e) => setSemMoral(e.target.checked)} /> <b>Sem dano moral</b>: recalcular como se o tribunal desse só a repetição em dobro (desconta R$ 10 mil para 1 ou 2 contratos, + R$ 5 mil por contrato a partir do 3º; só processos em andamento)</label>
+          <label className="chk"><input type="checkbox" checked={semMoral} onChange={(e) => setSemMoral(e.target.checked)} /> <span><b>Sem dano moral</b>: recalcular como se o tribunal desse só a repetição em dobro (desconta R$ 10 mil para 1 ou 2 contratos, + R$ 5 mil por contrato a partir do 3º; só processos em andamento)</span></label>
           <label className="chk"><input type="checkbox" checked={anexo} onChange={(e) => setAnexo(e.target.checked)} /> Incluir a lista de processos no fim do PDF</label>
         </section>
         <aside className="rcrm-prev">
