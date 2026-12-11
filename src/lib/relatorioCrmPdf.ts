@@ -90,6 +90,7 @@ export async function pdfRelatorioCrm(r: RelatorioCrm, o: OpcoesPdfCrm): Promise
   fl.forEach((l, i) => txt(corta(l, W - 2 * M - 24, 8.5), M + 12, y - 27 - i * 11, 8.5, i === 0 ? fb : f));
   y -= ch + 16;
 
+  if (r.semMoral) paragrafo(`Cenário sem dano moral: dos ${r.semMoral.processos} processos em andamento com valor, foi tirado do valor da causa o dano moral pedido na inicial (R$ 10.000 para 1 ou 2 contratos impugnados, + R$ 5.000 por contrato a partir do 3º), ficando só a repetição do indébito em dobro. Total descontado: ${brl(r.semMoral.descontado)}; honorários a menos: ${brl(r.semMoral.honPerdidos)}.${r.semMoral.estimados ? ` Em ${r.semMoral.estimados} processo(s) o sistema não tem o nº de contratos e assumiu 1.` : ""} Cumprimentos de sentença e valores já calculados não mudam.`);
   const plan = mediaPlanejamento(r);
   secao("Visão geral");
   tiles([
