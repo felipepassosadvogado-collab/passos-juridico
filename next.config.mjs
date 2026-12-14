@@ -21,6 +21,7 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_VERSAO: process.env.VERCEL_GIT_COMMIT_SHA || "dev" }, // a aba sabe qual versão carregou
   serverExternalPackages: ["unpdf"], // lido no servidor (procurações) direto do node_modules, sem empacotar
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
   async headers() {

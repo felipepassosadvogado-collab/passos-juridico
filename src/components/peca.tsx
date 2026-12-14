@@ -34,7 +34,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
   const [tipo, setTipo] = useState(ctx.tipo && ctx.tipo !== "Outra" && ctx.tipo !== "Contato com o cliente" ? ctx.tipo : "");
   const [outro, setOutro] = useState(""); const [orient, setOrient] = useState(sugestao);
   const [files, setFiles] = useState<File[]>([]); const [gerando, setGerando] = useState(false); const [etapa, setEtapa] = useState("");
-  const [res, setRes] = useState<{ nome: string; pendencias: string[]; titulo: string; tipo?: string; aviso?: string; anexada?: boolean } | null>(null);
+  const [res, setRes] = useState<{ nome: string; pendencias: string[]; titulo: string; tipo?: string; aviso?: string; anexada?: boolean; relatorio?: string[] } | null>(null);
   const [minuta, setMinuta] = useState<{ arq: File; doc: Documento | null; editada: boolean } | null>(null); const [trocando, setTrocando] = useState(false);
   // depois de gerar: a minuta já vai anexada na tarefa e dá para mandar para correção daqui mesmo
   const souTitular = eu.papel === "titular"; const titularId = equipe.find((x) => x.papel === "titular" && x.ativo && x.id !== eu.id)?.id || (souTitular ? eu.id : "");
@@ -90,6 +90,12 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
         setEtapa("Separando as páginas escaneadas de " + f.name + "…");
         try { inteiros.push(await paginasEmPdf(f, vai)); vaoImagem += vai.length; } catch { escFora += vai.length; }
       }
+      // o que de cada documento foi para o Claude (para conferir quando a minuta vier com colchetes)
+      const relatorio = lidos.map(({ f, tx }, a) => {
+        const ps = sel.escolhidas.filter((p) => p.arquivo === a); const tot = tx.paginas; const comTexto = ps.filter((p) => p.texto != null).length; const img = ps.length - comTexto;
+        const semTxtArq = (tx.porPagina || []).filter((x) => x == null).length;
+        return `${f.name}: ${ps.length === tot ? "inteiro" : `${ps.length} de ${tot} páginas`}${img ? ` (${img} escaneada(s), vão como imagem${escFora ? "; parte ficou de fora" : ""})` : ""}${!ps.length && semTxtArq === tot ? " — PDF escaneado, sem texto" : ""}`;
+      }).concat(inteiros.filter((f) => !/_paginas_/.test(f.name)).map((f) => `${f.name}: inteiro (imagem)`));
       const avisoEco = [sel.total > sel.escolhidas.length ? `Modo econômico: foram para o Claude ${sel.escolhidas.length} de ${sel.total} páginas (${sel.motivo}).` : "",
         escFora ? `${escFora} página(s) escaneada(s) ficaram de fora (limite de ${MAX_ESCANEADAS} como imagem).` : ""].filter(Boolean).join(" ");
       setEtapa(inteiros.length ? "Enviando os documentos…" : "");
@@ -105,7 +111,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
       const arq = new File([blob], j.nome, { type: blob.type }); let doc: Documento | null = null;
       if (tarefa) { setEtapa("Anexando a minuta na tarefa…"); doc = (await acoes.anexar(tarefa, [arq]))?.[0] || null; }
       const anexada = !!doc; setMinuta({ arq, doc, editada: false });
-      setRes({ nome: j.nome, pendencias: j.pendencias || [], titulo: j.titulo, tipo: t, aviso: avisoEco || undefined, anexada }); setEnviada(false); aviso(anexada ? "Minuta baixada e anexada na tarefa." : "Minuta pronta e baixada. Revise no Word antes de protocolar.");
+      setRes({ nome: j.nome, pendencias: j.pendencias || [], titulo: j.titulo, tipo: t, aviso: avisoEco || undefined, anexada, relatorio }); setEnviada(false); aviso(anexada ? "Minuta baixada e anexada na tarefa." : "Minuta pronta e baixada. Revise no Word antes de protocolar.");
     } catch (e) { setErroMsg(/load failed|failed to fetch|network/i.test((e as Error).message) ? "A conexão caiu enquanto o Claude trabalhava. Confira a internet e tente de novo." : (e as Error).message || "Não consegui gerar a peça agora."); }
     finally { setGerando(false); setEtapa(""); }
   };
@@ -131,6 +137,8 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
       {erroMsg && <div className="banner erro">{erroMsg}</div>}
       {res && <div className="banner ok"><strong>{res.titulo}</strong> — o arquivo {res.nome} foi baixado.{res.aviso ? " " + res.aviso : ""}
         {res.anexada && " Também ficou anexada na tarefa."}
+        {res.relatorio && res.relatorio.length > 0 && <><div style={{ marginTop: 6 }}>O que foi para o Claude:</div><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.relatorio.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        {!files.length && <div style={{ marginTop: 6 }}>Nenhum documento foi anexado: o Claude usou só as publicações do DJEN (que trazem o despacho, não o recurso nem o laudo).</div>}
         {res.pendencias.length > 0 && <><div style={{ marginTop: 6 }}>Confira antes de protocolar:</div><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.pendencias.map((x, i) => <li key={i}>{x}</li>)}</ul></>}</div>}
       {res && minuta && <section className="triage">
         <div className="wide" style={{ fontWeight: 600 }}>Conferir e ajustar a minuta{minuta.editada ? <span className="pill ok" style={{ marginLeft: 8 }}>versão editada</span> : null}</div>

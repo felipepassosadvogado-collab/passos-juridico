@@ -212,9 +212,22 @@ function BotaoAlterna({ classe, chave, valores, className, rotulo, expandido, ch
     onClick={() => { const v = document.documentElement.classList.toggle(classe); setOn(v); try { localStorage.setItem(chave, v ? valores[1] : valores[0]); } catch { /* sem armazenamento */ } }}>{children}</button>;
 }
 
+/** a aba aberta há tempo continua com o código antigo: compara com a versão publicada e avisa */
+function useNovaVersao() {
+  const [nova, setNova] = useState(false);
+  useEffect(() => {
+    const minha = process.env.NEXT_PUBLIC_VERSAO; if (!minha || minha === "dev") return;
+    const ver = () => { if (document.visibilityState !== "visible") return; fetch("/api/versao", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (j?.v && j.v !== "dev" && j.v !== minha) setNova(true); }).catch(() => {}); };
+    ver(); const t = setInterval(ver, 5 * 60e3); document.addEventListener("visibilitychange", ver);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", ver); };
+  }, []);
+  return nova;
+}
+
 export function Casca({ children }: { children: React.ReactNode }) {
   const { eu, pronto, erroCarga, carregou, recarregar } = useDados(); const p = usePathname();
   useBatimentoWa(); // vigia do WhatsApp (conexão que cai calada)
+  const novaVersao = useNovaVersao();
   const cheio = p.startsWith("/crm") || p.startsWith("/chat") || p.startsWith("/whatsapp");
   return (
     <>
@@ -226,6 +239,7 @@ export function Casca({ children }: { children: React.ReactNode }) {
           <Link href="/" className="logo" aria-label="Passos Advocacia: ir para o Painel" title="Ir para o Painel"><img src="/marca/fp.png" alt="" width={40} height={35} /><span className="logotxt"><span className="t1">PASSOS</span><span className="t2">ADVOCACIA</span></span></Link>
       </div>
       <div className="col">
+        {novaVersao && <div className="banner nova-versao" role="status">Saiu uma versão nova do sistema. <button className="btn primary" onClick={() => location.reload()}>Atualizar agora</button> <span className="muted s">(salve o que estiver escrevendo antes)</span></div>}
         <Suspense fallback={null}><BarraNavegacao /></Suspense>
         <header className="topbar">
           <Busca />
