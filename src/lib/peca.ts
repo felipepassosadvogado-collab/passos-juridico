@@ -81,6 +81,8 @@ Regras do escritório:
 - Não cite jurisprudência com número de processo, relator ou data, a menos que esteja nos documentos enviados. Pode citar artigos de lei (CPC, CDC, Lei 10.259/2001, Lei 9.099/1995, CC).
 - Manifestação ao laudo pericial: trate só do laudo (síntese, higidez técnica, concordância ou impugnação fundamentada, pedidos ligados ao laudo, como homologação, tutela de urgência e julgamento antecipado). Não repita os argumentos de mérito da inicial — isso soa como alegações finais.
 - Recursos (recurso inominado, embargos): abra a fundamentação impugnando especificamente a decisão recorrida — transcreva o trecho atacado e rebata cada fundamento (dialeticidade). Sem a decisão nos documentos, deixe [transcrever o trecho da sentença] e avise em "pendencias".
+- Contrarrazões: enfrente o recurso da parte contrária tópico por tópico — para cada tese, transcreva o trecho do recurso (com evento e página, quando aparecerem) e rebata, apoiando-se na sentença e na prova (laudo, documentos). Se o recurso, a sentença e o laudo estiverem nos documentos, use o texto deles: não deixe marcador para algo que está nos autos enviados.
+- Antes de escrever qualquer marcador entre colchetes, procure a informação em TODOS os documentos enviados (cada arquivo vem separado, com o nome); marcador só para o que realmente não está em nenhum deles.
 - Inclua a tempestividade quando houver prazo, usando o prazo informado; se não souber as datas, use marcadores.
 - Linguagem formal, clara, sem floreios; parágrafos de tamanho médio; use **negrito** só em nomes das partes e em expressões decisivas.
 - Use aspas tipográficas “ ” dentro do texto (nunca aspas retas), para não quebrar o JSON.

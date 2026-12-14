@@ -49,7 +49,7 @@ async function tratar(req: Request) {
   historico.reverse();
   // texto da cópia integral extraído no navegador (limite total para caber no Claude)
   let resta = 450_000;
-  const textosPdf = (Array.isArray(pd.textos) ? pd.textos : []).slice(0, 4).map((x) => {
+  const textosPdf = (Array.isArray(pd.textos) ? pd.textos : []).slice(0, 10).map((x) => {
     const t = encurtar(String(x.texto || ""), Math.max(0, resta)); resta -= t.length;
     const sem = Array.isArray(x.semTexto) && x.semTexto.length ? ` Páginas só com imagem, não lidas: ${x.semTexto.slice(0, 40).join(", ")}${x.semTexto.length > 40 ? "…" : ""}.` : "";
     return `=== ${String(x.nome || "processo.pdf").slice(0, 120)} (${Number(x.paginas) || "?"} páginas).${sem} ===\n${t}`;
@@ -73,7 +73,7 @@ async function tratar(req: Request) {
     pd.arquivos?.length ? `DOCUMENTOS ENVIADOS PELO ADVOGADO: ${pd.arquivos.length} arquivo(s) anexados acima (ex.: laudo, sentença, contestação). Use-os como fonte principal dos fatos.` : "",
   ].filter(Boolean).join("\n\n");
 
-  const arquivos = (pd.arquivos || []).filter((a) => a.caminho?.startsWith(`leitura/${m.user.id}/`)).slice(0, 6);
+  const arquivos = (pd.arquivos || []).filter((a) => a.caminho?.startsWith(`leitura/${m.user.id}/`)).slice(0, 10);
   return respostaLonga(async () => { try {
     const blocos = [];
     for (const a of arquivos) {

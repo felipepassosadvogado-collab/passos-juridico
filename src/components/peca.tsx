@@ -9,7 +9,7 @@ import { useDados, msgErro } from "@/lib/dados";
 import { nomeBonito } from "@/lib/formato";
 import { enviarParaLeitura } from "@/lib/leitura";
 import { paginasEmPdf, textoDoPdf, type TextoPdf } from "@/lib/pdftexto";
-import { selecionarPaginas, textoSelecionado, type Pagina } from "@/lib/selecaoPaginas";
+import { selecionarPorArquivo, textoSelecionado, type Pagina } from "@/lib/selecaoPaginas";
 import { PECAS, rotuloPub } from "@/lib/regras";
 import { Janela, SelResp, baixar } from "./ui";
 import { useAcoesTarefa } from "./tarefas";
@@ -17,7 +17,7 @@ import { useVisor } from "./visor";
 import { hojeBR, isoData, paraData, proximoDiaUtil } from "@/lib/prazos";
 import type { Documento } from "@/lib/tipos";
 
-const MAX_PAGINAS = 40; const MAX_ESCANEADAS = 10; // modo econômico das petições intermediárias
+const MAX_PAGINAS = 40; const MAX_ESCANEADAS = 16; const MAX_ARQUIVOS = 10; // modo econômico das petições intermediárias
 
 export type CtxPeca = { numero: string; publicacaoId?: number | null; tarefaId?: string | null; tipo?: string | null; orientacoes?: string };
 
@@ -80,7 +80,7 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
         catch { setErroMsg(`Não consegui abrir ${f.name}. Confira se é um PDF válido (sem senha).`); return; }
       }
       const paginas: Pagina[] = lidos.flatMap(({ tx }, a) => (tx.porPagina || []).map((texto, k) => ({ arquivo: a, n: k + 1, texto })));
-      const sel = selecionarPaginas(paginas, t, MAX_PAGINAS);
+      const sel = selecionarPorArquivo(paginas, t, MAX_PAGINAS);
       const textos: TextoPdf[] = textoSelecionado(sel, lidos.map((x) => x.tx.nome));
       const escaneadas = sel.escolhidas.filter((p) => p.texto == null); let vaoImagem = 0, escFora = 0;
       for (const [a, { f }] of lidos.entries()) {
@@ -123,10 +123,10 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
       </div>
       <section className="novo-cli">
         <div className="av-top"><strong>Documentos do processo (opcional, mas faz muita diferença)</strong><span className="muted" style={{ fontSize: 12.5 }}>laudo, sentença, contestação, ou a cópia integral do eproc — em PDF ou foto</span></div>
-        <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => { setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 6)); e.target.value = ""; }} />
+        <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => { const todos = [...files, ...Array.from(e.target.files || [])]; if (todos.length > MAX_ARQUIVOS) aviso(`Vão no máximo ${MAX_ARQUIVOS} documentos: ${todos.slice(MAX_ARQUIVOS).map((f) => f.name).join(", ")} ficou(aram) de fora. Junte os menos importantes num PDF só, se precisar.`); setFiles(todos.slice(0, MAX_ARQUIVOS)); e.target.value = ""; }} />
         {etapa && <div className="banner">{etapa}</div>}
         {files.length > 0 && <div className="anexos">{files.map((f, i) => <span key={i} className="anexo"><span className="an">{f.name}</span><button className="btn ghost" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Excluir</button></span>)}</div>}
-        <div className="muted" style={{ fontSize: 12.5 }}>A publicação do DJEN costuma trazer só o despacho. <b>Para economizar, anexe só o que a peça enfrenta</b> (o laudo, a sentença, a contestação), baixado do eproc. <b>Modo econômico:</b> os PDFs são lidos pelo texto e vão para o Claude no máximo {MAX_PAGINAS} páginas — o começo do processo, as páginas do ato da peça e os atos mais recentes. Páginas escaneadas (sem texto) vão como imagem, até {MAX_ESCANEADAS}.</div>
+        <div className="muted" style={{ fontSize: 12.5 }}>A publicação do DJEN costuma trazer só o despacho. <b>Para economizar, anexe só o que a peça enfrenta</b> (o laudo, a sentença, a contestação), baixado do eproc. <b>Como vai para o Claude:</b> documentos separados (sentença, recurso, laudo…) de até 45 páginas vão <b>inteiros</b> (até 120 páginas somando). Só a cópia integral do eproc, que é grande, vai em modo econômico: o começo do processo, as páginas do ato da peça e os atos mais recentes. Até {MAX_ARQUIVOS} documentos. Páginas escaneadas (sem texto) vão como imagem, até {MAX_ESCANEADAS}.</div>
       </section>
       {erroMsg && <div className="banner erro">{erroMsg}</div>}
       {res && <div className="banner ok"><strong>{res.titulo}</strong> — o arquivo {res.nome} foi baixado.{res.aviso ? " " + res.aviso : ""}

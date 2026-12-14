@@ -10,7 +10,7 @@ export function palavrasDoTipo(tipo: string): RegExp | null {
   const t = tipo.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   if (/laudo|peric|quesit|grafot/.test(t)) return /laudo|perit[oa]|pericia|grafot|quesito|assinatura questionada|padr[oõ]es/gi;
   if (/embargo/.test(t)) return /senten[cç]a|ac[oó]rd[aã]o|julgo|omiss[aã]o|contradi[cç][aã]o|obscuridade/gi;
-  if (/recurso|contrarraz|apela|inominado/.test(t)) return /senten[cç]a|julgo (im)?procedente|dispositivo|ante o exposto|recurso inominado|raz[oõ]es recursais/gi;
+  if (/recurso|contrarraz|apela|inominado/.test(t)) return /senten[cç]a|julgo (im)?procedente|dispositivo|ante o exposto|recurso inominado|raz[oõ]es recursais|recorrente|reforma|laudo|perit[oa]|per[ií]cia|dano moral|em dobro/gi;
   if (/replica|contestac/.test(t)) return /contesta[cç][aã]o|preliminar|impugna|prescri[cç][aã]o|decad[eê]ncia/gi;
   if (/cumprimento|calculo|rpv|alvara/.test(t)) return /c[aá]lculo|tr[aâ]nsito em julgado|rpv|precat[oó]rio|alvar[aá]|dep[oó]sito/gi;
   if (/audiencia|alegac/.test(t)) return /audi[eê]ncia|depoimento|testemunh|termo de/gi;
@@ -63,4 +63,24 @@ export function textoSelecionado(sel: Selecao, nomes: string[]): { nome: string;
     }
     return { nome: nomes[a] || "autos.pdf", paginas: ps.length, semTexto: ps.filter((p) => p.texto == null).map((p) => p.n), texto: partes.join("\n") };
   });
+}
+
+/**
+ * Seleção quando a pessoa anexa documentos separados (sentença, recurso, laudo…): cada arquivo pequeno foi escolhido
+ * de propósito, então vai INTEIRO (até maxInteiros páginas somando todos). Só os arquivos grandes (a cópia integral
+ * do eproc) passam pelo modo econômico, com no mínimo `max` páginas.
+ */
+export function selecionarPorArquivo(todas: Pagina[], tipo: string, max = 40, maxArquivoInteiro = 45, maxInteiros = 120): Selecao {
+  const esc = arquivosEscaneados(todas);
+  const uteis = todas.filter((p) => p.texto != null || esc.has(p.arquivo));
+  const porArq = new Map<number, Pagina[]>(); for (const p of uteis) (porArq.get(p.arquivo) || porArq.set(p.arquivo, []).get(p.arquivo)!).push(p);
+  const inteiros = new Set<number>(); let usadas = 0;
+  for (const [a, ps] of [...porArq].sort((x, y) => x[1].length - y[1].length)) {
+    if (ps.length <= maxArquivoInteiro && usadas + ps.length <= maxInteiros) { inteiros.add(a); usadas += ps.length; }
+  }
+  const resto = todas.filter((p) => !inteiros.has(p.arquivo));
+  const sel = resto.length ? selecionarPaginas(resto, tipo, Math.max(max, maxInteiros - usadas)) : { escolhidas: [], total: 0, motivo: "" };
+  const escolhidas = [...uteis.filter((p) => inteiros.has(p.arquivo)), ...sel.escolhidas].sort((a, b) => a.arquivo - b.arquivo || a.n - b.n);
+  const cortou = resto.length > 0 && sel.escolhidas.length < resto.filter((p) => p.texto != null || esc.has(p.arquivo)).length;
+  return { escolhidas, total: todas.length, motivo: cortou ? `documentos pequenos inteiros; do arquivo grande foram ${sel.motivo}` : (todas.length > uteis.length ? `${todas.length - uteis.length} página(s) sem texto puladas` : "") };
 }

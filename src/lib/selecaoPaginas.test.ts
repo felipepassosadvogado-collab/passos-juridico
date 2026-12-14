@@ -31,3 +31,20 @@ describe("modo econômico: no máximo 40 páginas", () => {
     const ts = textoSelecionado(s, ["autos.pdf", "laudo.pdf"]); expect(ts[1].semTexto).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
+
+import { selecionarPorArquivo } from "./selecaoPaginas";
+const doc = (arquivo: number, n: number, txt: string): Pagina[] => Array.from({ length: n }, (_, i) => ({ arquivo, n: i + 1, texto: `${txt} p${i + 1}` }));
+describe("documentos separados vão inteiros", () => {
+  it("contrarrazões com sentença, recurso e laudo separados: nenhuma página fica de fora", () => {
+    const todas = [...doc(0, 6, "SENTENÇA"), ...doc(1, 28, "RECURSO INOMINADO razões"), ...doc(2, 22, "LAUDO"), ...doc(3, 30, "CONTESTAÇÃO")];
+    const s = selecionarPorArquivo(todas, "Contrarrazões ao recurso inominado");
+    expect(s.escolhidas).toHaveLength(86); expect(s.motivo).toBe("");
+  });
+  it("cópia integral grande junto: os pequenos inteiros, o grande em modo econômico", () => {
+    const todas = [...doc(0, 6, "SENTENÇA"), ...doc(1, 400, "autos")];
+    const s = selecionarPorArquivo(todas, "Contrarrazões ao recurso inominado");
+    expect(s.escolhidas.filter((p) => p.arquivo === 0)).toHaveLength(6);
+    expect(s.escolhidas.filter((p) => p.arquivo === 1).length).toBeLessThanOrEqual(114);
+    expect(s.motivo).toMatch(/inteiros/);
+  });
+});
