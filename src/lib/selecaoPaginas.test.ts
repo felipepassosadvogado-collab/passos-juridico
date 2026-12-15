@@ -44,7 +44,7 @@ describe("documentos separados vão inteiros", () => {
     const todas = [...doc(0, 6, "SENTENÇA"), ...doc(1, 400, "autos")];
     const s = selecionarPorArquivo(todas, "Contrarrazões ao recurso inominado");
     expect(s.escolhidas.filter((p) => p.arquivo === 0)).toHaveLength(6);
-    expect(s.escolhidas.filter((p) => p.arquivo === 1).length).toBeLessThanOrEqual(114);
+    expect(s.escolhidas.filter((p) => p.arquivo === 1).length).toBeLessThanOrEqual(40);
     expect(s.motivo).toMatch(/inteiros/);
   });
 });

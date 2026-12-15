@@ -17,7 +17,7 @@ import { useVisor } from "./visor";
 import { hojeBR, isoData, paraData, proximoDiaUtil } from "@/lib/prazos";
 import type { Documento } from "@/lib/tipos";
 
-const MAX_PAGINAS = 40; const MAX_ESCANEADAS = 16; const MAX_ARQUIVOS = 10; // modo econômico das petições intermediárias
+const MAX_PAGINAS = 40; const MAX_ESCANEADAS = 10; const MAX_ARQUIVOS = 10; // modo econômico das petições intermediárias
 
 export type CtxPeca = { numero: string; publicacaoId?: number | null; tarefaId?: string | null; tipo?: string | null; orientacoes?: string };
 

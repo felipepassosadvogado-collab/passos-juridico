@@ -79,7 +79,7 @@ export function selecionarPorArquivo(todas: Pagina[], tipo: string, max = 40, ma
     if (ps.length <= maxArquivoInteiro && usadas + ps.length <= maxInteiros) { inteiros.add(a); usadas += ps.length; }
   }
   const resto = todas.filter((p) => !inteiros.has(p.arquivo));
-  const sel = resto.length ? selecionarPaginas(resto, tipo, Math.max(max, maxInteiros - usadas)) : { escolhidas: [], total: 0, motivo: "" };
+  const sel = resto.length ? selecionarPaginas(resto, tipo, max) /* a cópia integral grande continua no limite econômico de sempre */ : { escolhidas: [], total: 0, motivo: "" };
   const escolhidas = [...uteis.filter((p) => inteiros.has(p.arquivo)), ...sel.escolhidas].sort((a, b) => a.arquivo - b.arquivo || a.n - b.n);
   const cortou = resto.length > 0 && sel.escolhidas.length < resto.filter((p) => p.texto != null || esc.has(p.arquivo)).length;
   return { escolhidas, total: todas.length, motivo: cortou ? `documentos pequenos inteiros; do arquivo grande foram ${sel.motivo}` : (todas.length > uteis.length ? `${todas.length - uteis.length} página(s) sem texto puladas` : "") };
