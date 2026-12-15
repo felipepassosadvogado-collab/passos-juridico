@@ -54,6 +54,18 @@ function Painel() {
     };
   }, [tarefas, caixa, notificacoes, avisos, eu.id, v]); // eslint-disable-line react-hooks/exhaustive-deps
   const dia = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" });
+  const [confTodas, setConfTodas] = useState(false); const [marcando, setMarcando] = useState(false);
+  /** marca todos os avisos novos como lidos (2 cliques: o primeiro pede confirmação) */
+  const todasLidas = async (ids: string[]) => {
+    if (!confTodas) { setConfTodas(true); setTimeout(() => setConfTodas(false), 5000); return; }
+    setConfTodas(false); setMarcando(true);
+    try {
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await sb.from("notificacoes").update({ lida: true }).in("id", ids.slice(i, i + 200)).select();
+        for (const d of data || []) aplicar("notificacoes", d);
+      }
+    } finally { setMarcando(false); }
+  };
   const lida = async (id: string) => { const { data } = await sb.from("notificacoes").update({ lida: true }).eq("id", id).select().single(); if (data) aplicar("notificacoes", data); };
   if (caixaCheia) {
     if (corrigirId && abriuCorr.current !== corrigirId) { abriuCorr.current = corrigirId; setTimeout(() => j.abrirTarefa(corrigirId), 0); }
@@ -91,7 +103,10 @@ function Painel() {
       </div>
       <div className="pcols"><div className="pcol">
       <CaixaAgenda onAbrir={() => cheia("agenda")} recolhida={rec.includes("sec-agenda")} onRecolher={() => recolher("sec-agenda")} />
-      {x.nl.length > 0 && <section className={cls("sec-avisos")} id="sec-avisos"><div className="ph"><h3>Avisos novos</h3><span className="count hot">{x.nl.length}</span><BtnRec id="sec-avisos" auto /></div>
+      {x.nl.length > 0 && <section className={cls("sec-avisos")} id="sec-avisos"><div className="ph"><h3>Avisos novos</h3><span className="count hot">{x.nl.length}</span>
+        <button className={"btn ghost" + (confTodas ? " perigo" : "")} style={{ marginLeft: "auto" }} disabled={marcando} onClick={() => todasLidas(x.nl.map((n) => n.id))}
+          title="Marcar todos os avisos novos como lidos" aria-label={`Marcar os ${x.nl.length} avisos novos como lidos`}>{marcando ? "Marcando…" : confTodas ? `Confirmar: marcar os ${x.nl.length}` : "✓ Marcar todos como lidos"}</button>
+        <BtnRec id="sec-avisos" /></div>
         <div className="rows">{x.nl.slice(0, 8).map((n) => (
           <div key={n.id} className="row click" {...teclado(() => { lida(n.id); if (n.processo_numero) j.abrirProcesso(n.processo_numero, n.tarefa_id ? { aba: "tarefas", alvo: "tar-" + n.tarefa_id } : undefined); else if (n.caso_id) j.abrirCaso(n.caso_id); })} onClick={() => { lida(n.id); if (n.processo_numero) j.abrirProcesso(n.processo_numero, n.tarefa_id ? { aba: "tarefas", alvo: "tar-" + n.tarefa_id } : undefined); else if (n.caso_id) j.abrirCaso(n.caso_id); }}>
             <span className="pill ok">{n.tipo === "protocolo" ? "protocolo" : n.tipo === "tarefa" ? "tarefa" : "aviso"}</span>
