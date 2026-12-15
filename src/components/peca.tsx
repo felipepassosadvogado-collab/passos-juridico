@@ -22,7 +22,7 @@ const MAX_PAGINAS = 40; const MAX_ESCANEADAS = 10; const MAX_ARQUIVOS = 10; // m
 export type CtxPeca = { numero: string; publicacaoId?: number | null; tarefaId?: string | null; tipo?: string | null; orientacoes?: string };
 
 export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestacao }: { ctx: CtxPeca; onFechar: () => void; onInicial?: () => void; onCumprimento?: (numero: string) => void; onPrestacao?: (numero: string) => void }) {
-  const { processos, caixa, tarefas, sb, eu, aviso, equipe, nome, aplicar } = useDados(); const acoes = useAcoesTarefa(); const visor = useVisor();
+  const { processos, caixa, tarefas, sb, eu, aviso, equipe, nome, aplicar, anexos, remover } = useDados(); const acoes = useAcoesTarefa(); const visor = useVisor();
   const p = processos.get(ctx.numero); const pub = ctx.publicacaoId ? caixa.get(ctx.publicacaoId) : undefined;
   const tarefa = ctx.tarefaId ? tarefas.get(ctx.tarefaId) : undefined;
   /** orientações já preenchidas com o que a tarefa diz (descrição, recado da correção e providência da análise) */
@@ -109,7 +109,12 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
       const blob = new Blob([u], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
       baixar(j.nome, blob); avisarColchetes(blob, j.nome, { intermediaria: true, tipo: tipo === "outra" ? outro : tipo });
       const arq = new File([blob], j.nome, { type: blob.type }); let doc: Documento | null = null;
-      if (tarefa) { setEtapa("Anexando a minuta na tarefa…"); doc = (await acoes.anexar(tarefa, [arq]))?.[0] || null; }
+      if (tarefa) {
+        // gerou de novo nesta janela e ainda não enviou: a minuta nova substitui a anterior (não acumula versões)
+        const anterior = minuta?.doc && !enviada && anexos.get(minuta.doc.id) ? minuta.doc : null;
+        setEtapa(anterior ? "Substituindo a minuta anterior na tarefa…" : "Anexando a minuta na tarefa…");
+        doc = anterior ? await acoes.substituir(anterior, arq) : (await acoes.anexar(tarefa, [arq]))?.[0] || null;
+      }
       const anexada = !!doc; setMinuta({ arq, doc, editada: false });
       setRes({ nome: j.nome, pendencias: j.pendencias || [], titulo: j.titulo, tipo: t, aviso: avisoEco || undefined, anexada, relatorio }); setEnviada(false); aviso(anexada ? "Minuta baixada e anexada na tarefa." : "Minuta pronta e baixada. Revise no Word antes de protocolar.");
     } catch (e) { setErroMsg(/load failed|failed to fetch|network/i.test((e as Error).message) ? "A conexão caiu enquanto o Claude trabalhava. Confira a internet e tente de novo." : (e as Error).message || "Não consegui gerar a peça agora."); }
@@ -137,6 +142,13 @@ export function JanelaPeca({ ctx, onFechar, onInicial, onCumprimento, onPrestaca
       {erroMsg && <div className="banner erro">{erroMsg}</div>}
       {res && <div className="banner ok"><strong>{res.titulo}</strong> — o arquivo {res.nome} foi baixado.{res.aviso ? " " + res.aviso : ""}
         {res.anexada && " Também ficou anexada na tarefa."}
+        {(() => { // versões anteriores desta pessoa, ainda não enviadas para correção: oferece excluir de uma vez
+          if (!tarefa || !minuta?.doc) return null;
+          const desde = tarefa.enviado_em || ""; const velhas = [...anexos.values()].filter((d) => d.tarefa_id === tarefa.id && d.id !== minuta.doc!.id && d.por === eu.id && /\.docx?$/i.test(d.nome) && d.em > desde);
+          if (!velhas.length) return null;
+          return <div style={{ marginTop: 6 }}>Há {velhas.length} versão(ões) anterior(es) sua(s) nesta tarefa, ainda não enviada(s): {velhas.map((d) => d.nome).join(", ")}.{" "}
+            <button className="btn ghost" onClick={async () => { for (const d of velhas) { const r = await fetch("/api/tarefas/anexo?id=" + encodeURIComponent(d.id), { method: "DELETE" }); if (r.ok) remover("anexos", d.id); } aviso("Versões anteriores excluídas: fica só a minuta nova."); }}>Excluir as anteriores</button></div>;
+        })()}
         {res.relatorio && res.relatorio.length > 0 && <><div style={{ marginTop: 6 }}>O que foi para o Claude:</div><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.relatorio.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
         {!files.length && <div style={{ marginTop: 6 }}>Nenhum documento foi anexado: o Claude usou só as publicações do DJEN (que trazem o despacho, não o recurso nem o laudo).</div>}
         {res.pendencias.length > 0 && <><div style={{ marginTop: 6 }}>Confira antes de protocolar:</div><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.pendencias.map((x, i) => <li key={i}>{x}</li>)}</ul></>}</div>}

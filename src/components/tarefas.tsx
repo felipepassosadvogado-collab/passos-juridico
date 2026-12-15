@@ -1,5 +1,6 @@
 "use client";
 import { versaoFinal } from "@/lib/tarefasAtivas";
+import { podeExcluirAnexo } from "@/lib/anexoTarefa";
 // Tarefas: criação, lista enxuta, tabela de atividades e o detalhe com todo o fluxo
 // (iniciar, enviar para correção com anexos, aprovar, devolver, protocolar, concluir).
 // Quem pode o quê é conferido pelo banco; aqui os botões só aparecem para quem pode.
@@ -161,16 +162,27 @@ export async function abrirArquivo(sb: ReturnType<typeof useDados>["sb"], caminh
 }
 
 export function ListaAnexos({ t }: { t: Tarefa }) {
-  const { anexos, nome } = useDados(); const visor = useVisor();
+  const { anexos, nome, eu, titular, remover, aviso } = useDados(); const visor = useVisor();
+  const [conf, setConf] = useState<string | null>(null);
+  const excluir = async (a: Documento) => {
+    if (conf !== a.id) { setConf(a.id); setTimeout(() => setConf((x) => (x === a.id ? null : x)), 5000); return; }
+    setConf(null);
+    const r = await fetch("/api/tarefas/anexo?id=" + encodeURIComponent(a.id), { method: "DELETE" });
+    const j = await r.json().catch(() => ({})); if (!r.ok) { aviso(j.erro || "Não consegui excluir."); return; }
+    remover("anexos", a.id); aviso("Anexo excluído: " + a.nome);
+  };
   const lista = [...anexos.values()].filter((a) => a.tarefa_id === t.id).sort((a, b) => a.em.localeCompare(b.em));
   if (!lista.length) return null;
   return (
     <div className="anexos" onClick={(e) => e.stopPropagation()}>
       {lista.map((a) => (
-        <button key={a.id} className="anexo" title="Ver o documento numa caixa ao lado" onClick={() => visor.verGuardado(a.caminho, a.nome, a.mime)}>
-          <span className="ext">{(a.nome.split(".").pop() || "").toUpperCase()}</span><span className="an">{a.nome}</span>
-          <span className="muted">{(a.etapa === "devolucao" ? "correção de " : a.etapa === "anexo" ? "anexo de " : "") + nome(a.por) + " · " + dataHoraBR(a.em) + " · " + tamanhoBR(a.tamanho || 0)}</span>
-        </button>
+        <div key={a.id} className="anexo-l">
+          <button className="anexo" title="Ver o documento numa caixa ao lado" onClick={() => visor.verGuardado(a.caminho, a.nome, a.mime)}>
+            <span className="ext">{(a.nome.split(".").pop() || "").toUpperCase()}</span><span className="an">{a.nome}</span>
+            <span className="muted">{(a.etapa === "devolucao" ? "correção de " : a.etapa === "anexo" ? "anexo de " : "") + nome(a.por) + " · " + dataHoraBR(a.em) + " · " + tamanhoBR(a.tamanho || 0)}</span>
+          </button>
+          {podeExcluirAnexo(a, t, eu.id, titular) && <button className={"btn ghost anexo-x" + (conf === a.id ? " perigo" : "")} title="Excluir este arquivo da tarefa (ex.: versão errada)" aria-label={"Excluir " + a.nome} onClick={() => excluir(a)}>{conf === a.id ? "Confirmar exclusão" : "🗑"}</button>}
+        </div>
       ))}
     </div>
   );
