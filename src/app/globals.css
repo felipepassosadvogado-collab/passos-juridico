@@ -1138,3 +1138,5 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .nova-versao { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 12px 0; }
 .crm-tot .crm-sm{max-width:460px}.crm-tot .crm-sm.on{border-color:var(--accent)}
 .crm-tot .crm-sm strong .acc{color:var(--accent)}.crm-tot .crm-sm .chk{display:flex;gap:6px;align-items:center;margin-top:4px;cursor:pointer}
+.crm-tot .crm-sm-l{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line);color:var(--muted)}.crm-tot .crm-sm-l b{color:var(--text)}.crm-tot .crm-sm-l b.acc{color:var(--accent)}
+.crm-tot>.crm-sm-acoes{border:0;background:none;padding:0;min-width:0;justify-content:center;gap:8px}.crm-sm-acoes .chk{display:flex;gap:6px;align-items:center;cursor:pointer}

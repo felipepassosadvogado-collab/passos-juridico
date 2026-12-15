@@ -126,15 +126,14 @@ function CRM() {
       {msg && <div className="banner">{msg}</div>}
       {(() => { const s = soma(visiveis, false); const sm = soma(visiveis, true);
         const ms = visiveis.map(moral).filter((m) => m.dm > 0); const estimados = ms.filter((m) => m.estimado).length;
+        const dica = `Sem dano moral: desconta do valor da causa o dano moral pedido na inicial (R$ 10 mil para 1 ou 2 contratos, R$ 15 mil para 3, R$ 20 mil para 4). Descontado: R$ ${moeda(s.v - sm.v)} em ${ms.length} processos${estimados ? ` (${estimados} sem nº de contratos no sistema: contei 1)` : ""}. Não desconta de cumprimento de sentença/liberação de valores nem de ações sem banco. O valor da causa gravado não muda.`;
         return <div className="crm-tot">
-          <div><span className="muted">Valor das causas</span><strong>R$ {moeda(s.v)}</strong><span className="muted s">{s.n} de {visiveis.length} com valor</span></div>
-          <div><span className="muted">Honorários contratuais possíveis</span><strong className="acc">R$ {moeda(s.h)}</strong><span className="muted s">percentual de cada caso, ou {String(padrao).replace(".", ",")}% (padrão)</span></div>
-          <div className={"crm-sm" + (semMoral ? " on" : "")}><span className="muted">Sem dano moral <span className="s">(só a repetição em dobro)</span></span>
-            <strong>R$ {moeda(sm.v)} <span className="s muted">· hon.</span> <span className="acc">R$ {moeda(sm.h)}</span></strong>
-            <span className="muted s" title="Desconta do valor da causa o dano moral pedido na inicial: R$ 10 mil para 1 ou 2 contratos, R$ 15 mil para 3, R$ 20 mil para 4 (+ R$ 5 mil por contrato a mais). Nº de contratos pelo kit do cliente ou pelo atendimento; sem essa informação, conta 1. Não desconta de processos já em cumprimento de sentença/liberação de valores nem de ações sem banco.">
-              −R$ {moeda(s.v - sm.v)} de dano moral em {ms.length} processos{estimados ? ` (${estimados} sem nº de contratos: contei 1)` : ""} · −R$ {moeda(s.h - sm.h)} em honorários</span>
-            <label className="chk s"><input type="checkbox" checked={semMoral} onChange={(e) => trocaSemMoral(e.target.checked)} /> mostrar os cartões e colunas sem dano moral</label></div>
-          <button className="btn" onClick={() => setExp(true)}>{Ic.exportar}Exportar relatório</button>
+          <div><span className="muted">Valor das causas</span><strong>R$ {moeda(s.v)}</strong><span className="muted s">{s.n} de {visiveis.length} com valor</span>
+            <span className="s crm-sm-l" title={dica}>sem dano moral: <b>R$ {moeda(sm.v)}</b></span></div>
+          <div><span className="muted">Honorários contratuais possíveis</span><strong className="acc">R$ {moeda(s.h)}</strong><span className="muted s">percentual de cada caso, ou {String(padrao).replace(".", ",")}% (padrão)</span>
+            <span className="s crm-sm-l" title={dica}>sem dano moral: <b className="acc">R$ {moeda(sm.h)}</b></span></div>
+          <div className="crm-sm-acoes"><label className="chk s" title={dica}><input type="checkbox" checked={semMoral} onChange={(e) => trocaSemMoral(e.target.checked)} /> Ver cartões sem dano moral</label>
+          <button className="btn" onClick={() => setExp(true)}>{Ic.exportar}Exportar relatório</button></div>
         </div>; })()}
       {quadro}
       {exp && <ExportarCrm onFechar={() => setExp(false)} banco={q.banco} resp={q.resp} />}
