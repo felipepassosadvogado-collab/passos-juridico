@@ -14,9 +14,10 @@ import { ExportarCrm } from "@/components/exportarCrm";
 import { FasesComClaude } from "@/components/fasesClaude";
 import { Avatar, Ic, teclado } from "@/components/ui";
 import { honorarios, pctPadrao } from "@/lib/valores";
+import { moralEmbutidoDe } from "@/lib/relatorioCrm";
 
 function CRM() {
-  const d = useDados(); const { processos, casos, tarefas, sb, aplicar, registrar, aviso, titular, nome, v, eu } = d;
+  const d = useDados(); const { processos, casos, tarefas, sb, aplicar, registrar, aviso, titular, nome, v, eu, clientes } = d;
   const j = useJanelas(); const router = useRouter(); const sp = useSearchParams(); const ops = useOpcoesEquipe();
   const [q, setQ] = useState({ quadro: sp.get("caso") ? "pre" : "judicial", busca: "", banco: "", resp: "" });
   const [msg] = useState(""); const [exp, setExp] = useState(false);
@@ -55,9 +56,16 @@ function CRM() {
   const [fasesClaude, setFasesClaude] = useState(false);
   const av = (id?: string | null) => id ? <Avatar id={id} pequeno /> : null;
   const padrao = pctPadrao(d.config);
-  const vh = (x: { valor_causa?: number | null; honorarios_pct?: number | null }) => ({ v: x.valor_causa || 0, pct: x.honorarios_pct ?? padrao, h: honorarios(x.valor_causa, x.honorarios_pct ?? padrao) });
+  // cenário "sem dano moral": só para ver (o valor da causa gravado no processo não muda)
+  const [semMoral, setSemMoral] = useState(() => { try { return localStorage.getItem("crm.semMoral") === "1"; } catch { return false; } });
+  const trocaSemMoral = (on: boolean) => { setSemMoral(on); try { localStorage.setItem("crm.semMoral", on ? "1" : "0"); } catch { /* sem storage */ } };
+  const listaCasos = useMemo(() => [...casos.values()], [casos]);
+  const kitN = (id: string) => (clientes.get(id)?.kit?.contratos || []).filter((c) => c.numero.trim() || c.parcela.trim()).length;
+  type ComValor = { valor_causa?: number | null; honorarios_pct?: number | null };
+  const moral = (x: ComValor) => moralEmbutidoDe(x as Parameters<typeof moralEmbutidoDe>[0], kitN, listaCasos, faseCRM);
+  const vh = (x: ComValor, sm = semMoral) => { const v0 = x.valor_causa || 0; const val = sm ? Math.round((v0 - moral(x).dm) * 100) / 100 : v0; const pct = x.honorarios_pct ?? padrao; return { v: val, pct, h: honorarios(val, pct) }; };
   const linhaValor = (x: { valor_causa?: number | null; honorarios_pct?: number | null }) => { const a = vh(x); return a.v ? <div className="kc-val"><span>R$ {moeda(a.v)}</span><span className="muted">hon. {String(a.pct).replace(".", ",")}%: <b>R$ {moeda(a.h)}</b></span></div> : null; };
-  const soma = (l: { valor_causa?: number | null; honorarios_pct?: number | null }[]) => l.reduce((s, x) => { const a = vh(x); return { v: s.v + a.v, h: s.h + a.h, n: s.n + (a.v ? 1 : 0) }; }, { v: 0, h: 0, n: 0 });
+  const soma = (l: ComValor[], sm = semMoral) => l.reduce((s, x) => { const a = vh(x, sm); return { v: s.v + a.v, h: s.h + a.h, n: s.n + (a.v ? 1 : 0) }; }, { v: 0, h: 0, n: 0 });
   const curto = (n: number) => n >= 1e6 ? (n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi" : n >= 1e3 ? Math.round(n / 1e3).toLocaleString("pt-BR") + " mil" : moeda(n);
   let visiveis: { valor_causa?: number | null; honorarios_pct?: number | null }[] = [];
   const mover = (atual: string, opcoes: [string, string][], onMover: (v: string) => void) =>
@@ -116,10 +124,16 @@ function CRM() {
         {fasesClaude && <FasesComClaude onFechar={() => setFasesClaude(false)} />}
       </div>
       {msg && <div className="banner">{msg}</div>}
-      {(() => { const s = soma(visiveis);
+      {(() => { const s = soma(visiveis, false); const sm = soma(visiveis, true);
+        const ms = visiveis.map(moral).filter((m) => m.dm > 0); const estimados = ms.filter((m) => m.estimado).length;
         return <div className="crm-tot">
           <div><span className="muted">Valor das causas</span><strong>R$ {moeda(s.v)}</strong><span className="muted s">{s.n} de {visiveis.length} com valor</span></div>
           <div><span className="muted">Honorários contratuais possíveis</span><strong className="acc">R$ {moeda(s.h)}</strong><span className="muted s">percentual de cada caso, ou {String(padrao).replace(".", ",")}% (padrão)</span></div>
+          <div className={"crm-sm" + (semMoral ? " on" : "")}><span className="muted">Sem dano moral <span className="s">(só a repetição em dobro)</span></span>
+            <strong>R$ {moeda(sm.v)} <span className="s muted">· hon.</span> <span className="acc">R$ {moeda(sm.h)}</span></strong>
+            <span className="muted s" title="Desconta do valor da causa o dano moral pedido na inicial: R$ 10 mil para 1 ou 2 contratos, R$ 15 mil para 3, R$ 20 mil para 4 (+ R$ 5 mil por contrato a mais). Nº de contratos pelo kit do cliente ou pelo atendimento; sem essa informação, conta 1. Não desconta de processos já em cumprimento de sentença/liberação de valores nem de ações sem banco.">
+              −R$ {moeda(s.v - sm.v)} de dano moral em {ms.length} processos{estimados ? ` (${estimados} sem nº de contratos: contei 1)` : ""} · −R$ {moeda(s.h - sm.h)} em honorários</span>
+            <label className="chk s"><input type="checkbox" checked={semMoral} onChange={(e) => trocaSemMoral(e.target.checked)} /> mostrar os cartões e colunas sem dano moral</label></div>
           <button className="btn" onClick={() => setExp(true)}>{Ic.exportar}Exportar relatório</button>
         </div>; })()}
       {quadro}

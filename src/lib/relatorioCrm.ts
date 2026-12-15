@@ -27,12 +27,28 @@ export type FiltrosCrm = {
 export const danoMoralEmbutido = (contratos: number) => 10000 + 5000 * Math.max(0, contratos - 2);
 
 /** fases em que o valor da causa já é o da condenação (não se desconta o dano moral pedido) */
-const VALOR_JA_JULGADO = (fase: string) => fase === "Cumprimento de sentença" || fase === "Encerrado" || /libera[çc][ãa]o de valores|arquivad/i.test(fase);
+export const VALOR_JA_JULGADO = (fase: string) => fase === "Cumprimento de sentença" || fase === "Encerrado" || /libera[çc][ãa]o de valores|arquivad/i.test(fase);
 
 /** quantos contratos foram impugnados: kit do cliente, senão o campo "contratos" do atendimento ligado ao processo; null = não se sabe */
+/** nº de contratos escrito no campo "contratos" do atendimento (números de 4+ dígitos separados por vírgula, "e"…); 0 = não dá para saber */
+export const contarContratosTexto = (t?: string | null) => (t || "").split(/[;,\n/]|\s+e\s+/).map((x) => x.trim()).filter((x) => /\d{4,}/.test(x)).length;
+
+/**
+ * Dano moral embutido no valor da causa de um processo ou atendimento (cenário "sem dano moral").
+ * 0 quando não se aplica: sem valor, sem banco no polo (não é ação de consignado) ou valor que já é o da condenação.
+ */
+export function moralEmbutidoDe(x: { valor_causa?: number | null; banco?: string | null; fase?: string | null; etapa?: string; numero?: string; cliente_id?: string | null; contratos?: string | null },
+  kitContratos: (clienteId: string) => number, casos: Caso[], faseCrm: (f: string | null | undefined) => string): { dm: number; contratos: number; estimado: boolean } {
+  const valor = x.valor_causa || 0;
+  if (!valor || !x.banco?.trim()) return { dm: 0, contratos: 0, estimado: false };
+  let n: number | null;
+  if ("etapa" in x && x.etapa !== undefined) { const c = contarContratosTexto(x.contratos); n = c || (x.cliente_id ? kitContratos(x.cliente_id) || null : null); }
+  else { if (VALOR_JA_JULGADO(faseCrm(x.fase))) return { dm: 0, contratos: 0, estimado: false }; n = contratosDoProcesso(x as Processo, kitContratos, casos); }
+  return { dm: Math.min(valor, danoMoralEmbutido(n ?? 1)), contratos: n ?? 1, estimado: n == null };
+}
+
 export function contratosDoProcesso(p: Processo, kitContratos: (clienteId: string) => number, casos: Caso[]): number | null {
-  const doCaso = casos.filter((c) => c.processo_numero === p.numero && c.contratos?.trim())
-    .map((c) => c.contratos!.split(/[;,\n/]|\s+e\s+/).map((x) => x.trim()).filter((x) => /\d{4,}/.test(x)).length).filter((n) => n > 0);
+  const doCaso = casos.filter((c) => c.processo_numero === p.numero && c.contratos?.trim()).map((c) => contarContratosTexto(c.contratos)).filter((n) => n > 0);
   if (doCaso.length) return Math.max(...doCaso);
   const k = p.cliente_id ? kitContratos(p.cliente_id) : 0;
   return k > 0 ? k : null;
@@ -135,7 +151,7 @@ export function montarRelatorioCrm(o: {
   const linhas: LinhaProc[] = o.processos.map((p) => {
     const fase = faseCRM(p.fase); const pct = p.honorarios_pct ?? pctPadrao; let valor = p.valor_causa || 0;
     const extra: Partial<LinhaProc> = {};
-    if (F.semDanoMoral && valor > 0 && !VALOR_JA_JULGADO(fase) && !calc.has(p.numero)) {
+    if (F.semDanoMoral && valor > 0 && p.banco?.trim() && !VALOR_JA_JULGADO(fase) && !calc.has(p.numero)) { // sem banco no polo não é ação de consignado
       const n = contratosDoProcesso(p, o.kitContratos || (() => 0), o.casos); const dm = Math.min(valor, danoMoralEmbutido(n ?? 1));
       Object.assign(extra, { valorOriginal: valor, moralDescontado: dm, contratos: n ?? 1, contratosEstimado: n == null }); valor = Math.round((valor - dm) * 100) / 100;
     }

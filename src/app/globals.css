@@ -1136,3 +1136,5 @@ td.ok,b.ok{color:var(--ok)}td.late,b.late{color:var(--late)}
 .dsp-claude { display: flex; flex-direction: column; gap: 6px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
 .dsp-bolha img { display: block; max-width: 260px; border-radius: 8px; margin-bottom: 6px; }
 .nova-versao { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 12px 0; }
+.crm-tot .crm-sm{max-width:460px}.crm-tot .crm-sm.on{border-color:var(--accent)}
+.crm-tot .crm-sm strong .acc{color:var(--accent)}.crm-tot .crm-sm .chk{display:flex;gap:6px;align-items:center;margin-top:4px;cursor:pointer}

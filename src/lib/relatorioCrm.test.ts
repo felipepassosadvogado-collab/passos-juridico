@@ -53,3 +53,17 @@ describe("cenário sem dano moral", () => {
   it("cumprimento de sentença não muda", () => { expect(l(n("1", "2026")).valor).toBe(10000); expect(l(n("2", "2026")).valor).toBe(20000); });
   it("resumo", () => expect(r.semMoral).toMatchObject({ processos: 2, descontado: 20000, honPerdidos: 6000, estimados: 1 }));
 });
+
+import { moralEmbutidoDe } from "./relatorioCrm";
+describe("sem dano moral na tela do CRM", () => {
+  const fase = (f: string | null | undefined) => f || "";
+  const proc = (o: Record<string, unknown>) => ({ numero: "50000000020264047201", cliente_id: "c1", banco: "Banco C6", fase: "Réplica", valor_causa: 30000, ...o });
+  it("1 ou 2 contratos: 10 mil; 3: 15 mil; 4: 20 mil", () => {
+    for (const [n, dm] of [[1, 10000], [2, 10000], [3, 15000], [4, 20000]]) expect(moralEmbutidoDe(proc({}) as never, () => n, [], fase).dm).toBe(dm);
+  });
+  it("sem contagem conta 1; sem banco ou em cumprimento não desconta", () => {
+    expect(moralEmbutidoDe(proc({}) as never, () => 0, [], fase)).toEqual({ dm: 10000, contratos: 1, estimado: true });
+    expect(moralEmbutidoDe(proc({ banco: null }) as never, () => 2, [], fase).dm).toBe(0);
+    expect(moralEmbutidoDe(proc({ fase: "Cumprimento de sentença" }) as never, () => 2, [], fase).dm).toBe(0);
+  });
+});
