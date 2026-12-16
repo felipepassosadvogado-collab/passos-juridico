@@ -6,7 +6,7 @@ import { calcularVencimento, foroDe, paraData } from "./prazos";
 /** tipos de tarefa, agrupados como aparecem na escolha (inclui os que vieram do ADVBOX) */
 export const TAREFAS_GRUPOS: [string, string[]][] = [
   ["Peças", ["Elaboração de inicial", "Petição simples", "Petição de juntada", "Petição de quesitos", "Réplica com pedido de perícia",
-    "Manifestação ao laudo pericial", "Alegações finais", "Recurso inominado", "Contrarrazões ao recurso inominado", "Embargos de declaração"]],
+    "Manifestação ao laudo pericial", "Alegações finais", "Memoriais", "Recurso inominado", "Contrarrazões ao recurso inominado", "Embargos de declaração"]],
   ["Protocolo", ["Protocolo da inicial", "Protocolo da peça", "Conferir protocolo realizado"]],
   ["Cumprimento de sentença", ["Cumprimento de sentença / cálculos", "Alterar valor da causa e honorários", "Elaborar cálculo de cumprimento (Claude)",
     "Elaborar petição de cumprimento (Claude)", "Verificar trânsito em julgado", "Efetuar pagamento ao cliente", "Transferir pagamento de acordo ao cliente"]],
