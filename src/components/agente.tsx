@@ -77,6 +77,7 @@ export function AgenteNaConversa({ conv, onAtualizar, onEnviada }: { conv: WaCon
           : conv.aguardando_equipe ? <span className="chip hot">🙋 Pediu atendimento da equipe</span>
           : <span className="chip acc">🤖 Assistente virtual {modo === "rascunho" ? "sugerindo respostas" : "atendendo"}</span>}
         <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+          {conv.aguardando_equipe && <button className="btn primary" title="Tira o pedido de atendimento sem mandar nada ao cliente; o assistente continua atendendo se ele escrever de novo" onClick={() => mudar({ aguardando_equipe: false }, "Pedido resolvido: a conversa saiu de “Pediu atendente”.")}>✓ Resolvido</button>}
           {!pausado && <button className="btn ghost" onClick={assumir}>Assumir a conversa</button>}
           {(pausado || conv.aguardando_equipe) && <button className="btn ghost" onClick={devolver}>Devolver ao assistente</button>}
         </span>
