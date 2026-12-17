@@ -13,7 +13,7 @@ import { AgenteNaConversa } from "@/components/agente";
 import { Ic, baixar } from "@/components/ui";
 import { BuscaCliente, ClaudeNaConversa, CompositorWa, FioWa, PainelConexao, foneBR, useConexaoWa, useNomeConversa, useWaConversas, useWaMensagens, type WaConversa } from "@/components/whatsapp";
 
-type Filtro = "todas" | "naolidas" | "equipe" | "clientes" | "sem";
+type Filtro = "todas" | "naolidas" | "equipe" | "clientes" | "sem" | "arquivadas";
 
 function WhatsApp() {
   const sp = useSearchParams(); const { sb, clientes, processos, aviso, aplicar, titular } = useDados(); const j = useJanelas();
@@ -41,7 +41,8 @@ function WhatsApp() {
   }, [conv?.id, conv?.nao_lidas]); // eslint-disable-line react-hooks/exhaustive-deps
   const vis = useMemo(() => {
     const n = semAcento(q.trim()); const d = q.replace(/\D/g, "");
-    return lista.filter((c) => !c.arquivada || filtro !== "todas").filter((c) =>
+    // arquivada só aparece no filtro "Arquivadas" (ou quando se busca pelo nome/telefone)
+    return lista.filter((c) => (filtro === "arquivadas" ? c.arquivada : !c.arquivada || !!n || d.length >= 4)).filter((c) =>
       (filtro === "naolidas" ? c.nao_lidas > 0 : filtro === "equipe" ? !!c.aguardando_equipe : filtro === "clientes" ? !!c.cliente_id : filtro === "sem" ? !c.cliente_id : true)
       && (!n || semAcento(nomeDe(c)).includes(n) || semAcento(c.nome || "").includes(n) || (d.length >= 4 && (c.telefone || "").includes(d))));
   }, [lista, q, filtro]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,7 +53,9 @@ function WhatsApp() {
     const { data, error } = await sb.from("wa_conversas").update({ cliente_id: clienteId }).eq("id", conv.id).select().single();
     if (error) aviso(msgErro(error)); else { atualizar(data); aviso(clienteId ? "Conversa ligada ao cliente." : "Conversa desligada do cliente."); }
   };
-  const arquivar = async () => { if (!conv) return; const { data } = await sb.from("wa_conversas").update({ arquivada: !conv.arquivada }).eq("id", conv.id).select().single(); if (data) { atualizar(data); if (data.arquivada) { setAtiva(null); setAberto(false); } } };
+  const arquivar = async () => { if (!conv) return;
+    // arquivar encerra a conversa: sai de "Pediu atendente" e das não lidas; se a pessoa escrever de novo, ela volta sozinha
+    const { data } = await sb.from("wa_conversas").update(conv.arquivada ? { arquivada: false } : { arquivada: true, aguardando_equipe: false, nao_lidas: 0 }).eq("id", conv.id).select().single(); if (data) { atualizar(data); if (data.arquivada) { setAtiva(null); setAberto(false); } } };
   const hoje = hojeBR();
   if (semTabela) return <><div className="pg-title"><h2>WhatsApp</h2></div><div className="banner erro">Falta instalar a etapa 0020 (0020_whatsapp.sql) no Supabase.</div></>;
   const titulo = conv ? nomeDe(conv) : cli ? nomeBonito(cli.nome) : nova?.nome || foneBR(nova?.telefone) || "";
@@ -106,8 +109,9 @@ function WhatsApp() {
         <aside className="chat-lista">
           <div className="wa-filtros">
             <input value={q} aria-label="Buscar conversa por nome ou telefone" placeholder="Buscar nome ou telefone" onChange={(e) => setQ(e.target.value)} />
-            <div className="wa-chips">{([["todas", "Todas"], ["naolidas", "Não lidas"], ["equipe", "Pediu atendente"], ["clientes", "Clientes"], ["sem", "Sem cliente"]] as [Filtro, string][]).map(([k, t]) =>
-              <button key={k} className={"pill" + (filtro === k ? " acc" : "")} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{t}</button>)}</div>
+            <div className="wa-chips">{([["todas", "Todas"], ["naolidas", "Não lidas"], ["equipe", "Pediu atendente"], ["clientes", "Clientes"], ["sem", "Sem cliente"], ["arquivadas", "Arquivadas"]] as [Filtro, string][]).map(([k, t]) => {
+              const n = k === "equipe" ? lista.filter((c) => c.aguardando_equipe && !c.arquivada).length : k === "arquivadas" ? lista.filter((c) => c.arquivada).length : 0;
+              return <button key={k} className={"pill" + (filtro === k ? " acc" : "")} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{t}{n > 0 && <span className="muted s"> {n}</span>}</button>; })}</div>
           </div>
           {vis.map((c) => { const d = new Date(c.ultima_em).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
             return <button key={c.id} className={"chat-conv" + (c.id === ativa ? " ativa" : "")} onClick={() => { setAtiva(c.id); setNova(null); setAberto(true); }}>
